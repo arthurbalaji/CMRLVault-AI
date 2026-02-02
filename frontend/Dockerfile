@@ -4,16 +4,13 @@ WORKDIR /app
 
 COPY package.json package-lock.json* ./
 
-# Install dependencies
-RUN npm install
-
-# Fix permissions on node_modules binaries
-RUN chmod -R +x node_modules/.bin/
+# Install dependencies with proper permissions
+RUN npm install --legacy-peer-deps
 
 COPY . .
 
-# Build the app
-RUN npm run build
+# Rebuild binaries and build the app
+RUN npm rebuild && npx tsc && npx vite build
 
 FROM nginx:alpine
 COPY --from=build /app/dist /usr/share/nginx/html
