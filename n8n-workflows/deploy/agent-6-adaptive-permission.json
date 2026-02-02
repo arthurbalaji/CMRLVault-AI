@@ -1,0 +1,50 @@
+{
+  "name": "CMRLVault - Agent 6 - Adaptive Permission",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "agent-6-adaptive",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "a6-webhook",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [250, 300],
+      "webhookId": "agent-6-adaptive"
+    },
+    {
+      "parameters": {
+        "jsCode": "// CMRLVault AI - Adaptive Permission Agent\n// Dynamically adjusts permissions based on context without system redeployment\n\nconst rawInput = $input.first().json;\nconst inputData = rawInput.body || rawInput;\n\nconst userId = inputData.userId || 'unknown';\nconst userRole = inputData.userRole || 'STAFF';\nconst userClearance = parseInt(inputData.userClearance) || 1;\nconst userDepartment = inputData.userDepartment || 'GENERAL';\nconst userLocation = inputData.userLocation || 'unknown';\nconst resourceId = inputData.resourceId || 'unknown';\nconst resourceType = inputData.resourceType || 'DOCUMENT';\nconst resourceClearance = parseInt(inputData.resourceClearance) || 1;\nconst resourceDepartment = inputData.resourceDepartment || 'GENERAL';\nconst actionRequested = inputData.action || 'VIEW';\nconst userBehaviorScore = parseInt(inputData.behaviorScore) || 0;\nconst recentViolations = parseInt(inputData.recentViolations) || 0;\n\n// Time-based access rules\nconst now = new Date();\nconst currentHour = now.getUTCHours() + 5.5; // IST offset\nconst currentDay = now.getDay();\nconst isBusinessHours = currentHour >= 9 && currentHour <= 18;\nconst isWeekday = currentDay >= 1 && currentDay <= 5;\nconst isEmergencyWindow = currentHour >= 0 && currentHour <= 6;\n\n// Role hierarchy with dynamic permissions\nconst ROLE_PERMISSIONS = {\n  DIRECTOR: { baseLevel: 5, maxElevation: 0, canDelegate: true, bypassTime: true },\n  SUPERVISOR: { baseLevel: 4, maxElevation: 1, canDelegate: true, bypassTime: false },\n  ENGINEER: { baseLevel: 3, maxElevation: 1, canDelegate: false, bypassTime: false },\n  ANALYST: { baseLevel: 2, maxElevation: 1, canDelegate: false, bypassTime: false },\n  STAFF: { baseLevel: 1, maxElevation: 0, canDelegate: false, bypassTime: false }\n};\n\n// Contextual permission adjustments\nconst contextAdjustments = [];\nlet effectiveClearance = userClearance;\nlet temporaryElevation = 0;\nlet restrictions = [];\nlet conditions = [];\n\n// 1. Time-based adjustments\nif (!isBusinessHours && !ROLE_PERMISSIONS[userRole]?.bypassTime) {\n  restrictions.push({ type: 'TIME_RESTRICTION', reason: 'Outside business hours access', severity: 'MEDIUM' });\n  effectiveClearance = Math.max(1, effectiveClearance - 1);\n  contextAdjustments.push({ factor: 'NON_BUSINESS_HOURS', adjustment: -1 });\n}\n\nif (!isWeekday && userRole !== 'DIRECTOR') {\n  restrictions.push({ type: 'WEEKEND_RESTRICTION', reason: 'Weekend access requires additional verification', severity: 'LOW' });\n  conditions.push('Requires manager approval for weekend access');\n}\n\n// 2. Behavior-based adjustments\nif (userBehaviorScore >= 70) {\n  restrictions.push({ type: 'HIGH_RISK_USER', reason: 'Elevated threat score detected', severity: 'CRITICAL' });\n  effectiveClearance = Math.max(1, effectiveClearance - 2);\n  contextAdjustments.push({ factor: 'HIGH_BEHAVIOR_SCORE', adjustment: -2 });\n}\n\nif (recentViolations >= 3) {\n  restrictions.push({ type: 'VIOLATION_HISTORY', reason: 'Multiple recent policy violations', severity: 'HIGH' });\n  effectiveClearance = Math.max(1, effectiveClearance - 1);\n  conditions.push('All access logged for review');\n  contextAdjustments.push({ factor: 'VIOLATION_HISTORY', adjustment: -1 });\n}\n\n// 3. Department-based adjustments\nconst sameDepartment = userDepartment.toUpperCase() === resourceDepartment.toUpperCase();\nif (sameDepartment && effectiveClearance < resourceClearance) {\n  const maxElev = ROLE_PERMISSIONS[userRole]?.maxElevation || 0;\n  if (resourceClearance - effectiveClearance <= maxElev) {\n    temporaryElevation = resourceClearance - effectiveClearance;\n    effectiveClearance = resourceClearance;\n    contextAdjustments.push({ factor: 'SAME_DEPARTMENT_ELEVATION', adjustment: temporaryElevation });\n    conditions.push('Temporary elevation for departmental access - expires in 4 hours');\n  }\n}\n\n// 4. Emergency window adjustments\nif (isEmergencyWindow && actionRequested === 'VIEW') {\n  restrictions.push({ type: 'EMERGENCY_WINDOW', reason: 'Access during emergency monitoring window', severity: 'INFO' });\n  conditions.push('All emergency window access is audited');\n}\n\n// 5. Location-based adjustments\nconst trustedLocations = ['HEADQUARTERS', 'CONTROL_CENTER', 'DEPOT_OFFICE'];\nif (!trustedLocations.includes(userLocation.toUpperCase())) {\n  if (resourceClearance >= 4) {\n    restrictions.push({ type: 'UNTRUSTED_LOCATION', reason: 'High-security access from non-trusted location', severity: 'HIGH' });\n    conditions.push('Multi-factor authentication required');\n  }\n}\n\n// Calculate final access decision\nconst accessGranted = effectiveClearance >= resourceClearance;\nlet accessLevel = 'DENIED';\nlet accessType = 'NONE';\n\nif (accessGranted) {\n  if (restrictions.length === 0) {\n    accessLevel = 'FULL';\n    accessType = 'STANDARD';\n  } else if (restrictions.some(r => r.severity === 'CRITICAL')) {\n    accessLevel = 'DENIED';\n    accessType = 'BLOCKED';\n  } else if (restrictions.some(r => r.severity === 'HIGH')) {\n    accessLevel = 'CONDITIONAL';\n    accessType = 'ELEVATED_MONITORING';\n  } else {\n    accessLevel = 'PARTIAL';\n    accessType = 'RESTRICTED';\n  }\n} else {\n  const clearanceGap = resourceClearance - effectiveClearance;\n  if (clearanceGap === 1 && ROLE_PERMISSIONS[userRole]?.maxElevation >= 1) {\n    accessLevel = 'ESCALATABLE';\n    accessType = 'REQUIRES_APPROVAL';\n    conditions.push('Submit escalation request for temporary access');\n  }\n}\n\n// Dynamic policy recommendations\nconst policyRecommendations = [];\nif (temporaryElevation > 0) {\n  policyRecommendations.push({\n    type: 'TEMPORARY_ELEVATION',\n    message: 'Consider permanent clearance upgrade if access pattern continues',\n    data: { currentElevations: 1, threshold: 5 }\n  });\n}\n\nif (restrictions.length > 2) {\n  policyRecommendations.push({\n    type: 'MULTIPLE_RESTRICTIONS',\n    message: 'User encountering multiple access barriers - review access needs',\n    data: { restrictionCount: restrictions.length }\n  });\n}\n\nreturn {\n  json: {\n    success: true,\n    userId: userId,\n    resourceId: resourceId,\n    accessGranted: accessLevel !== 'DENIED' && accessLevel !== 'ESCALATABLE',\n    accessLevel: accessLevel,\n    accessType: accessType,\n    originalClearance: userClearance,\n    effectiveClearance: effectiveClearance,\n    requiredClearance: resourceClearance,\n    temporaryElevation: temporaryElevation,\n    contextFactors: {\n      isBusinessHours: isBusinessHours,\n      isWeekday: isWeekday,\n      sameDepartment: sameDepartment,\n      behaviorScore: userBehaviorScore,\n      recentViolations: recentViolations,\n      location: userLocation\n    },\n    adjustments: contextAdjustments,\n    restrictions: restrictions,\n    conditions: conditions,\n    policyRecommendations: policyRecommendations,\n    evaluatedAt: new Date().toISOString(),\n    expiresAt: temporaryElevation > 0 ? new Date(Date.now() + 4 * 60 * 60 * 1000).toISOString() : null,\n    agent: 'CMRLVault-AdaptivePermission-v1.0'\n  }\n};"
+      },
+      "id": "a6-code",
+      "name": "Adaptive Permission Logic",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [470, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "allIncomingItems",
+        "options": {}
+      },
+      "id": "a6-respond",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [690, 300]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [[{ "node": "Adaptive Permission Logic", "type": "main", "index": 0 }]]
+    },
+    "Adaptive Permission Logic": {
+      "main": [[{ "node": "Respond to Webhook", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "active": true
+}

@@ -1,0 +1,237 @@
+﻿{
+    "updatedAt":  "2026-02-01T14:10:20.935Z",
+    "createdAt":  "2026-02-01T13:04:49.039Z",
+    "id":  "8pptRWBGzMoU8LmO",
+    "name":  "CMRLVault - Agent 1 - Sanitizer",
+    "description":  null,
+    "active":  true,
+    "isArchived":  false,
+    "nodes":  [
+                  {
+                      "parameters":  {
+                                         "httpMethod":  "POST",
+                                         "path":  "agent-1-sanitizer",
+                                         "responseMode":  "responseNode",
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "name":  "Webhook",
+                      "type":  "n8n-nodes-base.webhook",
+                      "typeVersion":  2,
+                      "position":  [
+                                       250,
+                                       300
+                                   ],
+                      "id":  "a1-webhook",
+                      "webhookId":  "agent-1-sanitizer"
+                  },
+                  {
+                      "parameters":  {
+                                         "jsCode":  "// CMRLVault AI - Privacy Firewall (Sanitizer Agent)\n// Detects and redacts Indian PII formats\n\nconst PII_PATTERNS = {\n  AADHAR: /[2-9]{1}[0-9]{3}\\s?[0-9]{4}\\s?[0-9]{4}/g,\n  PAN: /[A-Z]{5}[0-9]{4}[A-Z]{1}/g,\n  MOBILE: /(\\+91[\\-\\s]?)?[0]?(91)?[6-9]\\d{9}/g,\n  EMAIL: /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}/g,\n  PASSPORT: /[A-Z]{1}[0-9]{7}/g,\n  VOTER_ID: /[A-Z]{3}[0-9]{7}/g,\n};\n\n// Get input - try multiple ways to access webhook data\nconst rawInput = $input.first().json;\nconst inputData = rawInput.body || rawInput;\nconst text = inputData.text || inputData.content || \u0027\u0027;\nconst fileId = inputData.fileId || \u0027unknown\u0027;\nconst fileName = inputData.fileName || \u0027unknown\u0027;\n\nlet sanitizedText = text;\nconst piiFound = [];\nlet totalPiiCount = 0;\n\nfor (const [type, pattern] of Object.entries(PII_PATTERNS)) {\n  const matches = text.match(pattern) || [];\n  if (matches.length \u003e 0) {\n    piiFound.push({\n      type: type,\n      count: matches.length,\n      samples: matches.slice(0, 3).map(m =\u003e m.length \u003e 6 ? m.substring(0, 3) + \u0027****\u0027 + m.substring(m.length - 2) : m.substring(0, 2) + \u0027****\u0027),\n    });\n    sanitizedText = sanitizedText.replace(pattern, `[REDACTED-${type}]`);\n    totalPiiCount += matches.length;\n  }\n}\n\nlet riskScore = 0;\nif (piiFound.some(p =\u003e p.type === \u0027AADHAR\u0027)) riskScore += 30;\nif (piiFound.some(p =\u003e p.type === \u0027PAN\u0027)) riskScore += 25;\nif (piiFound.some(p =\u003e p.type === \u0027MOBILE\u0027)) riskScore += 15;\nif (piiFound.some(p =\u003e p.type === \u0027EMAIL\u0027)) riskScore += 10;\nif (piiFound.some(p =\u003e p.type === \u0027PASSPORT\u0027)) riskScore += 35;\nif (piiFound.some(p =\u003e p.type === \u0027VOTER_ID\u0027)) riskScore += 20;\n\nreturn {\n  json: {\n    success: true,\n    fileId: fileId,\n    fileName: fileName,\n    originalLength: text.length,\n    sanitizedLength: sanitizedText.length,\n    sanitizedText: sanitizedText,\n    piiFound: piiFound,\n    piiCount: totalPiiCount,\n    riskScore: Math.min(riskScore, 100),\n    needsReview: riskScore \u003e= 50,\n    processedAt: new Date().toISOString(),\n    agent: \u0027CMRLVault-Sanitizer-v1.0\u0027,\n  }\n};"
+                                     },
+                      "name":  "PII Detection",
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       470,
+                                       300
+                                   ],
+                      "id":  "623ef563-b991-4d5e-9b9f-7aaebf1fa344"
+                  },
+                  {
+                      "parameters":  {
+                                         "respondWith":  "allIncomingItems",
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "name":  "Respond to Webhook",
+                      "type":  "n8n-nodes-base.respondToWebhook",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       690,
+                                       300
+                                   ],
+                      "id":  "00e31265-c647-489f-b65a-3865504e3349"
+                  }
+              ],
+    "connections":  {
+                        "Webhook":  {
+                                        "main":  [
+                                                     [
+                                                         {
+                                                             "node":  "PII Detection",
+                                                             "type":  "main",
+                                                             "index":  0
+                                                         }
+                                                     ]
+                                                 ]
+                                    },
+                        "PII Detection":  {
+                                              "main":  [
+                                                           [
+                                                               {
+                                                                   "node":  "Respond to Webhook",
+                                                                   "type":  "main",
+                                                                   "index":  0
+                                                               }
+                                                           ]
+                                                       ]
+                                          }
+                    },
+    "settings":  {
+                     "executionOrder":  "v1",
+                     "callerPolicy":  "workflowsFromSameOwner",
+                     "availableInMCP":  false
+                 },
+    "staticData":  null,
+    "meta":  null,
+    "pinData":  null,
+    "versionId":  "20134c26-dee9-4d21-a64c-7b0c50483de4",
+    "activeVersionId":  "20134c26-dee9-4d21-a64c-7b0c50483de4",
+    "versionCounter":  8,
+    "triggerCount":  1,
+    "shared":  [
+                   {
+                       "updatedAt":  "2026-02-01T13:04:49.043Z",
+                       "createdAt":  "2026-02-01T13:04:49.043Z",
+                       "role":  "workflow:owner",
+                       "workflowId":  "8pptRWBGzMoU8LmO",
+                       "projectId":  "OT7ISehRO5UZE7SO",
+                       "project":  {
+                                       "updatedAt":  "2026-01-31T04:26:58.218Z",
+                                       "createdAt":  "2026-01-31T04:18:54.526Z",
+                                       "id":  "OT7ISehRO5UZE7SO",
+                                       "name":  "Arthur balaji R \u003carthurbalaji2005@gmail.com\u003e",
+                                       "type":  "personal",
+                                       "icon":  null,
+                                       "description":  null,
+                                       "creatorId":  "e7ae9b6a-82b3-4499-98dd-9dfa5a9a4bf7",
+                                       "projectRelations":  [
+                                                                {
+                                                                    "updatedAt":  "2026-01-31T04:18:54.526Z",
+                                                                    "createdAt":  "2026-01-31T04:18:54.526Z",
+                                                                    "userId":  "e7ae9b6a-82b3-4499-98dd-9dfa5a9a4bf7",
+                                                                    "projectId":  "OT7ISehRO5UZE7SO",
+                                                                    "user":  {
+                                                                                 "updatedAt":  "2026-02-02T12:59:04.000Z",
+                                                                                 "createdAt":  "2026-01-31T04:18:54.018Z",
+                                                                                 "id":  "e7ae9b6a-82b3-4499-98dd-9dfa5a9a4bf7",
+                                                                                 "email":  "arthurbalaji2005@gmail.com",
+                                                                                 "firstName":  "Arthur balaji",
+                                                                                 "lastName":  "R",
+                                                                                 "personalizationAnswers":  null,
+                                                                                 "settings":  {
+                                                                                                  "userActivated":  true,
+                                                                                                  "firstSuccessfulWorkflowId":  "_FHnysNdPXwy5kiWcIxWr",
+                                                                                                  "userActivatedAt":  1769836235796
+                                                                                              },
+                                                                                 "disabled":  false,
+                                                                                 "mfaEnabled":  false,
+                                                                                 "lastActiveAt":  "2026-02-01",
+                                                                                 "isPending":  false
+                                                                             }
+                                                                }
+                                                            ]
+                                   }
+                   }
+               ],
+    "tags":  [
+
+             ],
+    "activeVersion":  {
+                          "updatedAt":  "2026-02-01T14:10:20.937Z",
+                          "createdAt":  "2026-02-01T14:10:20.937Z",
+                          "versionId":  "20134c26-dee9-4d21-a64c-7b0c50483de4",
+                          "workflowId":  "8pptRWBGzMoU8LmO",
+                          "nodes":  [
+                                        {
+                                            "parameters":  {
+                                                               "httpMethod":  "POST",
+                                                               "path":  "agent-1-sanitizer",
+                                                               "responseMode":  "responseNode",
+                                                               "options":  {
+
+                                                                           }
+                                                           },
+                                            "name":  "Webhook",
+                                            "type":  "n8n-nodes-base.webhook",
+                                            "typeVersion":  2,
+                                            "position":  [
+                                                             250,
+                                                             300
+                                                         ],
+                                            "id":  "a1-webhook",
+                                            "webhookId":  "agent-1-sanitizer"
+                                        },
+                                        {
+                                            "parameters":  {
+                                                               "jsCode":  "// CMRLVault AI - Privacy Firewall (Sanitizer Agent)\n// Detects and redacts Indian PII formats\n\nconst PII_PATTERNS = {\n  AADHAR: /[2-9]{1}[0-9]{3}\\s?[0-9]{4}\\s?[0-9]{4}/g,\n  PAN: /[A-Z]{5}[0-9]{4}[A-Z]{1}/g,\n  MOBILE: /(\\+91[\\-\\s]?)?[0]?(91)?[6-9]\\d{9}/g,\n  EMAIL: /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}/g,\n  PASSPORT: /[A-Z]{1}[0-9]{7}/g,\n  VOTER_ID: /[A-Z]{3}[0-9]{7}/g,\n};\n\n// Get input - try multiple ways to access webhook data\nconst rawInput = $input.first().json;\nconst inputData = rawInput.body || rawInput;\nconst text = inputData.text || inputData.content || \u0027\u0027;\nconst fileId = inputData.fileId || \u0027unknown\u0027;\nconst fileName = inputData.fileName || \u0027unknown\u0027;\n\nlet sanitizedText = text;\nconst piiFound = [];\nlet totalPiiCount = 0;\n\nfor (const [type, pattern] of Object.entries(PII_PATTERNS)) {\n  const matches = text.match(pattern) || [];\n  if (matches.length \u003e 0) {\n    piiFound.push({\n      type: type,\n      count: matches.length,\n      samples: matches.slice(0, 3).map(m =\u003e m.length \u003e 6 ? m.substring(0, 3) + \u0027****\u0027 + m.substring(m.length - 2) : m.substring(0, 2) + \u0027****\u0027),\n    });\n    sanitizedText = sanitizedText.replace(pattern, `[REDACTED-${type}]`);\n    totalPiiCount += matches.length;\n  }\n}\n\nlet riskScore = 0;\nif (piiFound.some(p =\u003e p.type === \u0027AADHAR\u0027)) riskScore += 30;\nif (piiFound.some(p =\u003e p.type === \u0027PAN\u0027)) riskScore += 25;\nif (piiFound.some(p =\u003e p.type === \u0027MOBILE\u0027)) riskScore += 15;\nif (piiFound.some(p =\u003e p.type === \u0027EMAIL\u0027)) riskScore += 10;\nif (piiFound.some(p =\u003e p.type === \u0027PASSPORT\u0027)) riskScore += 35;\nif (piiFound.some(p =\u003e p.type === \u0027VOTER_ID\u0027)) riskScore += 20;\n\nreturn {\n  json: {\n    success: true,\n    fileId: fileId,\n    fileName: fileName,\n    originalLength: text.length,\n    sanitizedLength: sanitizedText.length,\n    sanitizedText: sanitizedText,\n    piiFound: piiFound,\n    piiCount: totalPiiCount,\n    riskScore: Math.min(riskScore, 100),\n    needsReview: riskScore \u003e= 50,\n    processedAt: new Date().toISOString(),\n    agent: \u0027CMRLVault-Sanitizer-v1.0\u0027,\n  }\n};"
+                                                           },
+                                            "name":  "PII Detection",
+                                            "type":  "n8n-nodes-base.code",
+                                            "typeVersion":  2,
+                                            "position":  [
+                                                             470,
+                                                             300
+                                                         ],
+                                            "id":  "623ef563-b991-4d5e-9b9f-7aaebf1fa344"
+                                        },
+                                        {
+                                            "parameters":  {
+                                                               "respondWith":  "allIncomingItems",
+                                                               "options":  {
+
+                                                                           }
+                                                           },
+                                            "name":  "Respond to Webhook",
+                                            "type":  "n8n-nodes-base.respondToWebhook",
+                                            "typeVersion":  1.1,
+                                            "position":  [
+                                                             690,
+                                                             300
+                                                         ],
+                                            "id":  "00e31265-c647-489f-b65a-3865504e3349"
+                                        }
+                                    ],
+                          "connections":  {
+                                              "Webhook":  {
+                                                              "main":  [
+                                                                           [
+                                                                               {
+                                                                                   "node":  "PII Detection",
+                                                                                   "type":  "main",
+                                                                                   "index":  0
+                                                                               }
+                                                                           ]
+                                                                       ]
+                                                          },
+                                              "PII Detection":  {
+                                                                    "main":  [
+                                                                                 [
+                                                                                     {
+                                                                                         "node":  "Respond to Webhook",
+                                                                                         "type":  "main",
+                                                                                         "index":  0
+                                                                                     }
+                                                                                 ]
+                                                                             ]
+                                                                }
+                                          },
+                          "authors":  "Arthur balaji R",
+                          "name":  null,
+                          "description":  null,
+                          "autosaved":  false,
+                          "workflowPublishHistory":  [
+                                                         {
+                                                             "createdAt":  "2026-02-01T14:10:21.031Z",
+                                                             "id":  18,
+                                                             "workflowId":  "8pptRWBGzMoU8LmO",
+                                                             "versionId":  "20134c26-dee9-4d21-a64c-7b0c50483de4",
+                                                             "event":  "activated",
+                                                             "userId":  "e7ae9b6a-82b3-4499-98dd-9dfa5a9a4bf7"
+                                                         }
+                                                     ]
+                      }
+}

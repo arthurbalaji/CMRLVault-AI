@@ -1,0 +1,373 @@
+﻿{
+    "updatedAt":  "2026-02-01T14:25:07.781Z",
+    "createdAt":  "2026-02-01T13:07:14.598Z",
+    "id":  "Hfr808YFez0OayAg",
+    "name":  "CMRLVault - Agent 3 - Emergency Judge",
+    "description":  null,
+    "active":  true,
+    "isArchived":  false,
+    "nodes":  [
+                  {
+                      "parameters":  {
+                                         "httpMethod":  "POST",
+                                         "path":  "agent-3-emergency",
+                                         "responseMode":  "responseNode",
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "id":  "a3-webhook",
+                      "name":  "Webhook",
+                      "type":  "n8n-nodes-base.webhook",
+                      "typeVersion":  2,
+                      "position":  [
+                                       250,
+                                       300
+                                   ],
+                      "webhookId":  "agent-3-emergency"
+                  },
+                  {
+                      "parameters":  {
+                                         "jsCode":  "// Prepare data for Gemini API - handles both body-wrapped and direct JSON\nconst rawInput = $input.first().json;\nconst inputData = rawInput.body || rawInput;\n\nconst prompt = `You are an EMERGENCY ACCESS EVALUATOR for Chennai Metro Rail Limited (CMRL) document security system.\n\nA user is requesting emergency \u0027break-glass\u0027 access to a restricted document.\n\nREQUEST DETAILS:\n- User ID: ${inputData.userId || \u0027unknown\u0027}\n- User Role: ${inputData.userRole || \u0027unknown\u0027}\n- User Department: ${inputData.userDepartment || \u0027unknown\u0027}\n- Document Name: ${inputData.documentName || \u0027unknown\u0027}\n- Document Security Level: ${inputData.documentLevel || \u0027unknown\u0027}\n- User Location: ${inputData.userLocation || \u0027unknown\u0027}\n- Justification: ${inputData.justification || \u0027none provided\u0027}\n- Request Time: ${inputData.timestamp || new Date().toISOString()}\n\nEVALUATION CRITERIA:\n1. LEGITIMACY (0-100): Is this a valid operational need?\n2. URGENCY (0-100): How time-critical is this request?\n3. CONTEXT MATCH (0-100): Does the request match CMRL operations?\n\nEMERGENCY KEYWORDS (high urgency):\n- accident, collision, derailment\n- fire, smoke, evacuation\n- flood, water ingress\n- power failure, signal failure\n- structural damage, collapse\n- medical emergency, injury\n\nAPPROVAL RULES:\n- APPROVE if: Legitimacy \u003e= 70 AND Urgency \u003e= 60 AND ContextMatch \u003e= 50\n- DENY if: Any score below threshold OR suspicious patterns\n\nRespond with JSON ONLY (no markdown):\n{\n  \"approved\": true/false,\n  \"legitimacy\": 0-100,\n  \"urgency\": 0-100,\n  \"contextMatch\": 0-100,\n  \"reason\": \"detailed explanation\",\n  \"durationMinutes\": 30-120,\n  \"conditions\": [\"any access conditions\"]\n}`;\n\nreturn {\n  json: {\n    inputData: inputData,\n    geminiPayload: {\n      contents: [{ parts: [{ text: prompt }] }],\n      generationConfig: { temperature: 0.2, maxOutputTokens: 512, topP: 0.9 }\n    }\n  }\n};"
+                                     },
+                      "id":  "a3-prepare",
+                      "name":  "Prepare Request",
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       360,
+                                       300
+                                   ]
+                  },
+                  {
+                      "parameters":  {
+                                         "method":  "POST",
+                                         "url":  "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent",
+                                         "sendQuery":  true,
+                                         "queryParameters":  {
+                                                                 "parameters":  [
+                                                                                    {
+                                                                                        "name":  "key",
+                                                                                        "value":  "AIzaSyAkYsFIGFDziuC6xTdnqjgKQI1arNh_I-k"
+                                                                                    }
+                                                                                ]
+                                                             },
+                                         "sendBody":  true,
+                                         "specifyBody":  "json",
+                                         "jsonBody":  "={{ JSON.stringify($json.geminiPayload) }}",
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "id":  "a3-http",
+                      "name":  "Gemini API",
+                      "type":  "n8n-nodes-base.httpRequest",
+                      "typeVersion":  4.2,
+                      "position":  [
+                                       530,
+                                       300
+                                   ]
+                  },
+                  {
+                      "parameters":  {
+                                         "jsCode":  "// CMRLVault AI - Emergency Judge Decision Processor\n\nconst httpResponse = $input.first().json;\nconst preparedData = $(\u0027Prepare Request\u0027).first().json;\nconst bodyData = preparedData.inputData;\n\nlet geminiText = \u0027\u0027;\ntry {\n  geminiText = httpResponse.candidates?.[0]?.content?.parts?.[0]?.text || \u0027\u0027;\n} catch (e) {\n  geminiText = \u0027\u0027;\n}\n\nlet decision;\ntry {\n  let cleanJson = geminiText\n    .replace(/```json\\s*/gi, \u0027\u0027)\n    .replace(/```\\s*/gi, \u0027\u0027)\n    .trim();\n  decision = JSON.parse(cleanJson);\n} catch (e) {\n  decision = {\n    approved: false,\n    legitimacy: 0,\n    urgency: 0,\n    contextMatch: 0,\n    reason: \u0027AI evaluation system error - access denied for security. Please contact administrator.\u0027,\n    durationMinutes: 0,\n    conditions: [],\n  };\n}\n\nconst legitimacy = Math.max(0, Math.min(100, parseInt(decision.legitimacy) || 0));\nconst urgency = Math.max(0, Math.min(100, parseInt(decision.urgency) || 0));\nconst contextMatch = Math.max(0, Math.min(100, parseInt(decision.contextMatch) || 0));\n\nconst meetsThreshold = legitimacy \u003e= 70 \u0026\u0026 urgency \u003e= 60 \u0026\u0026 contextMatch \u003e= 50;\nconst finalApproval = decision.approved \u0026\u0026 meetsThreshold;\n\nlet tokenId = null;\nlet expiresAt = null;\nlet duration = 0;\n\nif (finalApproval) {\n  tokenId = \u0027EMG-\u0027 + Date.now() + \u0027-\u0027 + Math.random().toString(36).substring(2, 11).toUpperCase();\n  duration = Math.max(30, Math.min(120, parseInt(decision.durationMinutes) || 60));\n  expiresAt = new Date(Date.now() + duration * 60 * 1000).toISOString();\n}\n\nconst auditRecord = {\n  requestId: \u0027REQ-\u0027 + Date.now(),\n  userId: bodyData.userId,\n  userRole: bodyData.userRole,\n  documentId: bodyData.documentId,\n  documentName: bodyData.documentName,\n  requestTime: bodyData.timestamp || new Date().toISOString(),\n  approved: finalApproval,\n  aiScores: { legitimacy, urgency, contextMatch },\n  reason: decision.reason,\n};\n\nreturn {\n  json: {\n    success: true,\n    requestId: auditRecord.requestId,\n    userId: bodyData.userId,\n    documentId: bodyData.documentId,\n    documentName: bodyData.documentName,\n    approved: finalApproval,\n    reason: decision.reason,\n    conditions: decision.conditions || [],\n    tokenId: tokenId,\n    expiresAt: expiresAt,\n    durationMinutes: duration,\n    riskAssessment: {\n      legitimacy: legitimacy,\n      urgency: urgency,\n      contextMatch: contextMatch,\n      overallScore: Math.round((legitimacy + urgency + contextMatch) / 3),\n    },\n    evaluatedBy: \u0027Gemini-2.0-Flash\u0027,\n    evaluatedAt: new Date().toISOString(),\n    agent: \u0027CMRLVault-EmergencyJudge-v1.0\u0027,\n    auditRecord: auditRecord,\n  }\n};"
+                                     },
+                      "id":  "a3-code",
+                      "name":  "Process Decision",
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       700,
+                                       300
+                                   ]
+                  },
+                  {
+                      "parameters":  {
+                                         "respondWith":  "allIncomingItems",
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "id":  "a3-respond",
+                      "name":  "Respond to Webhook",
+                      "type":  "n8n-nodes-base.respondToWebhook",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       910,
+                                       300
+                                   ]
+                  }
+              ],
+    "connections":  {
+                        "Webhook":  {
+                                        "main":  [
+                                                     [
+                                                         {
+                                                             "node":  "Prepare Request",
+                                                             "type":  "main",
+                                                             "index":  0
+                                                         }
+                                                     ]
+                                                 ]
+                                    },
+                        "Prepare Request":  {
+                                                "main":  [
+                                                             [
+                                                                 {
+                                                                     "node":  "Gemini API",
+                                                                     "type":  "main",
+                                                                     "index":  0
+                                                                 }
+                                                             ]
+                                                         ]
+                                            },
+                        "Gemini API":  {
+                                           "main":  [
+                                                        [
+                                                            {
+                                                                "node":  "Process Decision",
+                                                                "type":  "main",
+                                                                "index":  0
+                                                            }
+                                                        ]
+                                                    ]
+                                       },
+                        "Process Decision":  {
+                                                 "main":  [
+                                                              [
+                                                                  {
+                                                                      "node":  "Respond to Webhook",
+                                                                      "type":  "main",
+                                                                      "index":  0
+                                                                  }
+                                                              ]
+                                                          ]
+                                             }
+                    },
+    "settings":  {
+                     "executionOrder":  "v1",
+                     "callerPolicy":  "workflowsFromSameOwner",
+                     "availableInMCP":  false
+                 },
+    "staticData":  null,
+    "meta":  null,
+    "pinData":  null,
+    "versionId":  "4a69fda2-9cca-42a2-8781-b6f5145d0c0c",
+    "activeVersionId":  "4a69fda2-9cca-42a2-8781-b6f5145d0c0c",
+    "versionCounter":  23,
+    "triggerCount":  1,
+    "shared":  [
+                   {
+                       "updatedAt":  "2026-02-01T13:07:14.601Z",
+                       "createdAt":  "2026-02-01T13:07:14.601Z",
+                       "role":  "workflow:owner",
+                       "workflowId":  "Hfr808YFez0OayAg",
+                       "projectId":  "OT7ISehRO5UZE7SO",
+                       "project":  {
+                                       "updatedAt":  "2026-01-31T04:26:58.218Z",
+                                       "createdAt":  "2026-01-31T04:18:54.526Z",
+                                       "id":  "OT7ISehRO5UZE7SO",
+                                       "name":  "Arthur balaji R \u003carthurbalaji2005@gmail.com\u003e",
+                                       "type":  "personal",
+                                       "icon":  null,
+                                       "description":  null,
+                                       "creatorId":  "e7ae9b6a-82b3-4499-98dd-9dfa5a9a4bf7",
+                                       "projectRelations":  [
+                                                                {
+                                                                    "updatedAt":  "2026-01-31T04:18:54.526Z",
+                                                                    "createdAt":  "2026-01-31T04:18:54.526Z",
+                                                                    "userId":  "e7ae9b6a-82b3-4499-98dd-9dfa5a9a4bf7",
+                                                                    "projectId":  "OT7ISehRO5UZE7SO",
+                                                                    "user":  {
+                                                                                 "updatedAt":  "2026-02-02T12:59:04.000Z",
+                                                                                 "createdAt":  "2026-01-31T04:18:54.018Z",
+                                                                                 "id":  "e7ae9b6a-82b3-4499-98dd-9dfa5a9a4bf7",
+                                                                                 "email":  "arthurbalaji2005@gmail.com",
+                                                                                 "firstName":  "Arthur balaji",
+                                                                                 "lastName":  "R",
+                                                                                 "personalizationAnswers":  null,
+                                                                                 "settings":  {
+                                                                                                  "userActivated":  true,
+                                                                                                  "firstSuccessfulWorkflowId":  "_FHnysNdPXwy5kiWcIxWr",
+                                                                                                  "userActivatedAt":  1769836235796
+                                                                                              },
+                                                                                 "disabled":  false,
+                                                                                 "mfaEnabled":  false,
+                                                                                 "lastActiveAt":  "2026-02-01",
+                                                                                 "isPending":  false
+                                                                             }
+                                                                }
+                                                            ]
+                                   }
+                   }
+               ],
+    "tags":  [
+
+             ],
+    "activeVersion":  {
+                          "updatedAt":  "2026-02-01T14:25:01.887Z",
+                          "createdAt":  "2026-02-01T14:25:01.887Z",
+                          "versionId":  "4a69fda2-9cca-42a2-8781-b6f5145d0c0c",
+                          "workflowId":  "Hfr808YFez0OayAg",
+                          "nodes":  [
+                                        {
+                                            "parameters":  {
+                                                               "httpMethod":  "POST",
+                                                               "path":  "agent-3-emergency",
+                                                               "responseMode":  "responseNode",
+                                                               "options":  {
+
+                                                                           }
+                                                           },
+                                            "id":  "a3-webhook",
+                                            "name":  "Webhook",
+                                            "type":  "n8n-nodes-base.webhook",
+                                            "typeVersion":  2,
+                                            "position":  [
+                                                             250,
+                                                             300
+                                                         ],
+                                            "webhookId":  "agent-3-emergency"
+                                        },
+                                        {
+                                            "parameters":  {
+                                                               "jsCode":  "// Prepare data for Gemini API - handles both body-wrapped and direct JSON\nconst rawInput = $input.first().json;\nconst inputData = rawInput.body || rawInput;\n\nconst prompt = `You are an EMERGENCY ACCESS EVALUATOR for Chennai Metro Rail Limited (CMRL) document security system.\n\nA user is requesting emergency \u0027break-glass\u0027 access to a restricted document.\n\nREQUEST DETAILS:\n- User ID: ${inputData.userId || \u0027unknown\u0027}\n- User Role: ${inputData.userRole || \u0027unknown\u0027}\n- User Department: ${inputData.userDepartment || \u0027unknown\u0027}\n- Document Name: ${inputData.documentName || \u0027unknown\u0027}\n- Document Security Level: ${inputData.documentLevel || \u0027unknown\u0027}\n- User Location: ${inputData.userLocation || \u0027unknown\u0027}\n- Justification: ${inputData.justification || \u0027none provided\u0027}\n- Request Time: ${inputData.timestamp || new Date().toISOString()}\n\nEVALUATION CRITERIA:\n1. LEGITIMACY (0-100): Is this a valid operational need?\n2. URGENCY (0-100): How time-critical is this request?\n3. CONTEXT MATCH (0-100): Does the request match CMRL operations?\n\nEMERGENCY KEYWORDS (high urgency):\n- accident, collision, derailment\n- fire, smoke, evacuation\n- flood, water ingress\n- power failure, signal failure\n- structural damage, collapse\n- medical emergency, injury\n\nAPPROVAL RULES:\n- APPROVE if: Legitimacy \u003e= 70 AND Urgency \u003e= 60 AND ContextMatch \u003e= 50\n- DENY if: Any score below threshold OR suspicious patterns\n\nRespond with JSON ONLY (no markdown):\n{\n  \"approved\": true/false,\n  \"legitimacy\": 0-100,\n  \"urgency\": 0-100,\n  \"contextMatch\": 0-100,\n  \"reason\": \"detailed explanation\",\n  \"durationMinutes\": 30-120,\n  \"conditions\": [\"any access conditions\"]\n}`;\n\nreturn {\n  json: {\n    inputData: inputData,\n    geminiPayload: {\n      contents: [{ parts: [{ text: prompt }] }],\n      generationConfig: { temperature: 0.2, maxOutputTokens: 512, topP: 0.9 }\n    }\n  }\n};"
+                                                           },
+                                            "id":  "a3-prepare",
+                                            "name":  "Prepare Request",
+                                            "type":  "n8n-nodes-base.code",
+                                            "typeVersion":  2,
+                                            "position":  [
+                                                             360,
+                                                             300
+                                                         ]
+                                        },
+                                        {
+                                            "parameters":  {
+                                                               "method":  "POST",
+                                                               "url":  "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent",
+                                                               "sendQuery":  true,
+                                                               "queryParameters":  {
+                                                                                       "parameters":  [
+                                                                                                          {
+                                                                                                              "name":  "key",
+                                                                                                              "value":  "AIzaSyAkYsFIGFDziuC6xTdnqjgKQI1arNh_I-k"
+                                                                                                          }
+                                                                                                      ]
+                                                                                   },
+                                                               "sendBody":  true,
+                                                               "specifyBody":  "json",
+                                                               "jsonBody":  "={{ JSON.stringify($json.geminiPayload) }}",
+                                                               "options":  {
+
+                                                                           }
+                                                           },
+                                            "id":  "a3-http",
+                                            "name":  "Gemini API",
+                                            "type":  "n8n-nodes-base.httpRequest",
+                                            "typeVersion":  4.2,
+                                            "position":  [
+                                                             530,
+                                                             300
+                                                         ]
+                                        },
+                                        {
+                                            "parameters":  {
+                                                               "jsCode":  "// CMRLVault AI - Emergency Judge Decision Processor\n\nconst httpResponse = $input.first().json;\nconst preparedData = $(\u0027Prepare Request\u0027).first().json;\nconst bodyData = preparedData.inputData;\n\nlet geminiText = \u0027\u0027;\ntry {\n  geminiText = httpResponse.candidates?.[0]?.content?.parts?.[0]?.text || \u0027\u0027;\n} catch (e) {\n  geminiText = \u0027\u0027;\n}\n\nlet decision;\ntry {\n  let cleanJson = geminiText\n    .replace(/```json\\s*/gi, \u0027\u0027)\n    .replace(/```\\s*/gi, \u0027\u0027)\n    .trim();\n  decision = JSON.parse(cleanJson);\n} catch (e) {\n  decision = {\n    approved: false,\n    legitimacy: 0,\n    urgency: 0,\n    contextMatch: 0,\n    reason: \u0027AI evaluation system error - access denied for security. Please contact administrator.\u0027,\n    durationMinutes: 0,\n    conditions: [],\n  };\n}\n\nconst legitimacy = Math.max(0, Math.min(100, parseInt(decision.legitimacy) || 0));\nconst urgency = Math.max(0, Math.min(100, parseInt(decision.urgency) || 0));\nconst contextMatch = Math.max(0, Math.min(100, parseInt(decision.contextMatch) || 0));\n\nconst meetsThreshold = legitimacy \u003e= 70 \u0026\u0026 urgency \u003e= 60 \u0026\u0026 contextMatch \u003e= 50;\nconst finalApproval = decision.approved \u0026\u0026 meetsThreshold;\n\nlet tokenId = null;\nlet expiresAt = null;\nlet duration = 0;\n\nif (finalApproval) {\n  tokenId = \u0027EMG-\u0027 + Date.now() + \u0027-\u0027 + Math.random().toString(36).substring(2, 11).toUpperCase();\n  duration = Math.max(30, Math.min(120, parseInt(decision.durationMinutes) || 60));\n  expiresAt = new Date(Date.now() + duration * 60 * 1000).toISOString();\n}\n\nconst auditRecord = {\n  requestId: \u0027REQ-\u0027 + Date.now(),\n  userId: bodyData.userId,\n  userRole: bodyData.userRole,\n  documentId: bodyData.documentId,\n  documentName: bodyData.documentName,\n  requestTime: bodyData.timestamp || new Date().toISOString(),\n  approved: finalApproval,\n  aiScores: { legitimacy, urgency, contextMatch },\n  reason: decision.reason,\n};\n\nreturn {\n  json: {\n    success: true,\n    requestId: auditRecord.requestId,\n    userId: bodyData.userId,\n    documentId: bodyData.documentId,\n    documentName: bodyData.documentName,\n    approved: finalApproval,\n    reason: decision.reason,\n    conditions: decision.conditions || [],\n    tokenId: tokenId,\n    expiresAt: expiresAt,\n    durationMinutes: duration,\n    riskAssessment: {\n      legitimacy: legitimacy,\n      urgency: urgency,\n      contextMatch: contextMatch,\n      overallScore: Math.round((legitimacy + urgency + contextMatch) / 3),\n    },\n    evaluatedBy: \u0027Gemini-2.0-Flash\u0027,\n    evaluatedAt: new Date().toISOString(),\n    agent: \u0027CMRLVault-EmergencyJudge-v1.0\u0027,\n    auditRecord: auditRecord,\n  }\n};"
+                                                           },
+                                            "id":  "a3-code",
+                                            "name":  "Process Decision",
+                                            "type":  "n8n-nodes-base.code",
+                                            "typeVersion":  2,
+                                            "position":  [
+                                                             700,
+                                                             300
+                                                         ]
+                                        },
+                                        {
+                                            "parameters":  {
+                                                               "respondWith":  "allIncomingItems",
+                                                               "options":  {
+
+                                                                           }
+                                                           },
+                                            "id":  "a3-respond",
+                                            "name":  "Respond to Webhook",
+                                            "type":  "n8n-nodes-base.respondToWebhook",
+                                            "typeVersion":  1.1,
+                                            "position":  [
+                                                             910,
+                                                             300
+                                                         ]
+                                        }
+                                    ],
+                          "connections":  {
+                                              "Webhook":  {
+                                                              "main":  [
+                                                                           [
+                                                                               {
+                                                                                   "node":  "Prepare Request",
+                                                                                   "type":  "main",
+                                                                                   "index":  0
+                                                                               }
+                                                                           ]
+                                                                       ]
+                                                          },
+                                              "Prepare Request":  {
+                                                                      "main":  [
+                                                                                   [
+                                                                                       {
+                                                                                           "node":  "Gemini API",
+                                                                                           "type":  "main",
+                                                                                           "index":  0
+                                                                                       }
+                                                                                   ]
+                                                                               ]
+                                                                  },
+                                              "Gemini API":  {
+                                                                 "main":  [
+                                                                              [
+                                                                                  {
+                                                                                      "node":  "Process Decision",
+                                                                                      "type":  "main",
+                                                                                      "index":  0
+                                                                                  }
+                                                                              ]
+                                                                          ]
+                                                             },
+                                              "Process Decision":  {
+                                                                       "main":  [
+                                                                                    [
+                                                                                        {
+                                                                                            "node":  "Respond to Webhook",
+                                                                                            "type":  "main",
+                                                                                            "index":  0
+                                                                                        }
+                                                                                    ]
+                                                                                ]
+                                                                   }
+                                          },
+                          "authors":  "Arthur balaji R",
+                          "name":  null,
+                          "description":  null,
+                          "autosaved":  false,
+                          "workflowPublishHistory":  [
+                                                         {
+                                                             "createdAt":  "2026-02-01T14:25:02.063Z",
+                                                             "id":  26,
+                                                             "workflowId":  "Hfr808YFez0OayAg",
+                                                             "versionId":  "4a69fda2-9cca-42a2-8781-b6f5145d0c0c",
+                                                             "event":  "activated",
+                                                             "userId":  "e7ae9b6a-82b3-4499-98dd-9dfa5a9a4bf7"
+                                                         },
+                                                         {
+                                                             "createdAt":  "2026-02-01T14:25:07.840Z",
+                                                             "id":  27,
+                                                             "workflowId":  "Hfr808YFez0OayAg",
+                                                             "versionId":  "4a69fda2-9cca-42a2-8781-b6f5145d0c0c",
+                                                             "event":  "activated",
+                                                             "userId":  "e7ae9b6a-82b3-4499-98dd-9dfa5a9a4bf7"
+                                                         }
+                                                     ]
+                      }
+}

@@ -1,0 +1,237 @@
+﻿{
+    "updatedAt":  "2026-02-01T14:14:27.228Z",
+    "createdAt":  "2026-02-01T13:07:45.062Z",
+    "id":  "mwuBBoKgEQ6lWkT6",
+    "name":  "CMRLVault - Agent 5 - Redactor",
+    "description":  null,
+    "active":  true,
+    "isArchived":  false,
+    "nodes":  [
+                  {
+                      "parameters":  {
+                                         "httpMethod":  "POST",
+                                         "path":  "agent-5-redactor",
+                                         "responseMode":  "responseNode",
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "id":  "a5-webhook",
+                      "name":  "Webhook",
+                      "type":  "n8n-nodes-base.webhook",
+                      "typeVersion":  2,
+                      "position":  [
+                                       250,
+                                       300
+                                   ],
+                      "webhookId":  "agent-5-redactor"
+                  },
+                  {
+                      "parameters":  {
+                                         "jsCode":  "// CMRLVault AI - Redactor Agent (Role-Adaptive Content Redaction)\n\nconst rawInput = $input.first().json;\nconst inputData = rawInput.body || rawInput;\nconst content = inputData.content || inputData.text || \u0027\u0027;\nconst userClearance = parseInt(inputData.userClearance) || 1;\nconst userRole = inputData.userRole || \u0027STAFF\u0027;\nconst documentClearance = parseInt(inputData.documentClearance) || 1;\nconst documentType = inputData.documentType || \u0027OTHER\u0027;\nconst fileId = inputData.fileId || \u0027unknown\u0027;\nconst fileName = inputData.fileName || \u0027unknown\u0027;\n\nfunction getClearanceName(level) {\n  const names = { 1: \u0027PUBLIC\u0027, 2: \u0027INTERNAL\u0027, 3: \u0027CONFIDENTIAL\u0027, 4: \u0027RESTRICTED\u0027, 5: \u0027SECRET\u0027 };\n  return names[level] || \u0027UNKNOWN\u0027;\n}\n\nif (userClearance \u003c documentClearance) {\n  return {\n    json: {\n      success: true,\n      accessGranted: false,\n      accessLevel: \u0027DENIED\u0027,\n      content: `[ACCESS DENIED]\\n\\nThis document requires Security Clearance Level ${documentClearance}.\\nYour current clearance level is ${userClearance}.\\n\\nPlease contact your supervisor or use the Emergency Access feature if this is urgent.`,\n      originalLength: content.length,\n      redactedLength: 0,\n      redactedSections: [],\n      userClearance: userClearance,\n      documentClearance: documentClearance,\n      summary: `Access denied. Document requires Level ${documentClearance}, user has Level ${userClearance}.`,\n      agent: \u0027CMRLVault-Redactor-v1.0\u0027,\n    }\n  };\n}\n\nconst REDACTION_RULES = [\n  { patterns: [/CEO\\s+(?:communication|directive|decision|memo|order|instruction)[^.]*\\./gi, /(?:board\\s+)?(?:resolution|decision)\\s+(?:dated|no\\.?|number)[^.]*\\./gi], minClearance: 5, replacement: \u0027[EXECUTIVE CONTENT - LEVEL 5 CLEARANCE REQUIRED]\u0027, category: \u0027Executive Communications\u0027 },\n  { patterns: [/(?:tunnel|station|depot)\\s+(?:structural|security|emergency)\\s+(?:diagram|plan|layout|blueprint)[^.]*\\./gi, /(?:evacuation|emergency|escape)\\s+(?:route|plan|procedure|protocol)[^.]*\\./gi], minClearance: 5, replacement: \u0027[INFRASTRUCTURE SECURITY - LEVEL 5 CLEARANCE REQUIRED]\u0027, category: \u0027Infrastructure Security\u0027 },\n  { patterns: [/(?:total\\s+)?(?:budget|cost|expenditure|expense|financial)[^.]*(?:Rs\\.?|INR|crore|lakh)\\s*[\\d,]+(?:\\.\\d+)?[^.]*\\./gi, /(?:profit|loss|revenue|income|deficit)[^.]*(?:Rs\\.?|INR|crore|lakh)[^.]*\\./gi], minClearance: 4, replacement: \u0027[FINANCIAL DATA - LEVEL 4 CLEARANCE REQUIRED]\u0027, category: \u0027Financial Information\u0027 },\n  { patterns: [/(?:salary|compensation|pay\\s*(?:scale)?|ctc|remuneration|wage)[^.]*(?:Rs\\.?|INR)\\s*[\\d,]+[^.]*\\./gi, /(?:bonus|incentive|allowance|perquisite)[^.]*(?:Rs\\.?|INR)\\s*[\\d,]+[^.]*\\./gi], minClearance: 4, replacement: \u0027[HR/SALARY DATA - LEVEL 4 CLEARANCE REQUIRED]\u0027, category: \u0027HR \u0026 Salary Information\u0027 },\n  { patterns: [/(?:contract\\s+)?(?:value|amount|worth|consideration)[^.]*(?:Rs\\.?|INR|crore|lakh)\\s*[\\d,]+[^.]*\\./gi, /(?:tender|bid|quotation)\\s+(?:amount|value|price)[^.]*(?:Rs\\.?|INR)\\s*[\\d,]+[^.]*\\./gi], minClearance: 4, replacement: \u0027[CONTRACT VALUE - LEVEL 4 CLEARANCE REQUIRED]\u0027, category: \u0027Contract Information\u0027 },\n  { patterns: [/(?:vendor|contractor|supplier|bidder)\\s+(?:name|company|firm)[:\\s]+[A-Za-z\\s\u0026]+(?:Ltd|Pvt|Inc|Corp)?[^.]*\\./gi], minClearance: 3, replacement: \u0027[VENDOR DETAILS - LEVEL 3 CLEARANCE REQUIRED]\u0027, category: \u0027Vendor Information\u0027 },\n  { patterns: [/(?:project|work)\\s+(?:schedule|timeline|deadline|milestone)[^.]*(?:date|month|year)[^.]*\\./gi, /(?:completion|delivery|handover)\\s+date[^.]*\\./gi], minClearance: 3, replacement: \u0027[PROJECT TIMELINE - LEVEL 3 CLEARANCE REQUIRED]\u0027, category: \u0027Project Schedules\u0027 },\n  { patterns: [/(?:internal\\s+)?(?:memo|circular|notice)\\s+(?:no\\.?|number|ref)[^.]*\\./gi, /(?:meeting|discussion)\\s+(?:minutes|notes|summary)[^.]*\\./gi], minClearance: 2, replacement: \u0027[INTERNAL MEMO - LEVEL 2 CLEARANCE REQUIRED]\u0027, category: \u0027Internal Communications\u0027 }\n];\n\nlet redactedContent = content;\nconst redactedSections = [];\nlet totalRedactions = 0;\n\nfor (const rule of REDACTION_RULES) {\n  if (userClearance \u003c rule.minClearance) {\n    for (const pattern of rule.patterns) {\n      const matches = content.match(pattern) || [];\n      if (matches.length \u003e 0) {\n        redactedContent = redactedContent.replace(pattern, rule.replacement);\n        totalRedactions += matches.length;\n        const existingCategory = redactedSections.find(s =\u003e s.category === rule.category);\n        if (existingCategory) {\n          existingCategory.count += matches.length;\n        } else {\n          redactedSections.push({ category: rule.category, count: matches.length, requiredClearance: rule.minClearance, clearanceName: getClearanceName(rule.minClearance) });\n        }\n      }\n    }\n  }\n}\n\nlet accessLevel = \u0027FULL\u0027;\nlet accessDescription = \u0027Full document access granted. No content redacted.\u0027;\n\nif (totalRedactions \u003e 0) {\n  if (totalRedactions \u003e 10) { accessLevel = \u0027HEAVILY_REDACTED\u0027; accessDescription = `Significant portions redacted. ${totalRedactions} sections hidden.`; }\n  else if (totalRedactions \u003e 5) { accessLevel = \u0027REDACTED\u0027; accessDescription = `Multiple sections redacted. ${totalRedactions} sections require higher clearance.`; }\n  else { accessLevel = \u0027PARTIAL\u0027; accessDescription = `Some content redacted. ${totalRedactions} section(s) require higher clearance.`; }\n}\n\nlet summary = accessLevel === \u0027FULL\u0027 ? \u0027Full document access granted. All content visible.\u0027 : `Partial access. ${redactedSections.map(s =\u003e `${s.category} (${s.count} items, requires Level ${s.requiredClearance})`).join(\u0027; \u0027)}`;\n\nreturn {\n  json: {\n    success: true,\n    accessGranted: true,\n    accessLevel: accessLevel,\n    accessDescription: accessDescription,\n    content: redactedContent,\n    originalLength: content.length,\n    redactedLength: redactedContent.length,\n    totalRedactions: totalRedactions,\n    redactedSections: redactedSections,\n    fileId: fileId,\n    fileName: fileName,\n    userClearance: userClearance,\n    userClearanceName: getClearanceName(userClearance),\n    userRole: userRole,\n    documentClearance: documentClearance,\n    documentClearanceName: getClearanceName(documentClearance),\n    documentType: documentType,\n    summary: summary,\n    processedAt: new Date().toISOString(),\n    agent: \u0027CMRLVault-Redactor-v1.0\u0027,\n  }\n};"
+                                     },
+                      "id":  "a5-code",
+                      "name":  "Role Adaptive Redaction",
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       470,
+                                       300
+                                   ]
+                  },
+                  {
+                      "parameters":  {
+                                         "respondWith":  "allIncomingItems",
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "id":  "a5-respond",
+                      "name":  "Respond to Webhook",
+                      "type":  "n8n-nodes-base.respondToWebhook",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       690,
+                                       300
+                                   ]
+                  }
+              ],
+    "connections":  {
+                        "Webhook":  {
+                                        "main":  [
+                                                     [
+                                                         {
+                                                             "node":  "Role Adaptive Redaction",
+                                                             "type":  "main",
+                                                             "index":  0
+                                                         }
+                                                     ]
+                                                 ]
+                                    },
+                        "Role Adaptive Redaction":  {
+                                                        "main":  [
+                                                                     [
+                                                                         {
+                                                                             "node":  "Respond to Webhook",
+                                                                             "type":  "main",
+                                                                             "index":  0
+                                                                         }
+                                                                     ]
+                                                                 ]
+                                                    }
+                    },
+    "settings":  {
+                     "executionOrder":  "v1",
+                     "callerPolicy":  "workflowsFromSameOwner",
+                     "availableInMCP":  false
+                 },
+    "staticData":  null,
+    "meta":  null,
+    "pinData":  null,
+    "versionId":  "6db44970-d0f6-4253-8c9d-a8abf1a2253c",
+    "activeVersionId":  "6db44970-d0f6-4253-8c9d-a8abf1a2253c",
+    "versionCounter":  14,
+    "triggerCount":  1,
+    "shared":  [
+                   {
+                       "updatedAt":  "2026-02-01T13:07:45.065Z",
+                       "createdAt":  "2026-02-01T13:07:45.065Z",
+                       "role":  "workflow:owner",
+                       "workflowId":  "mwuBBoKgEQ6lWkT6",
+                       "projectId":  "OT7ISehRO5UZE7SO",
+                       "project":  {
+                                       "updatedAt":  "2026-01-31T04:26:58.218Z",
+                                       "createdAt":  "2026-01-31T04:18:54.526Z",
+                                       "id":  "OT7ISehRO5UZE7SO",
+                                       "name":  "Arthur balaji R \u003carthurbalaji2005@gmail.com\u003e",
+                                       "type":  "personal",
+                                       "icon":  null,
+                                       "description":  null,
+                                       "creatorId":  "e7ae9b6a-82b3-4499-98dd-9dfa5a9a4bf7",
+                                       "projectRelations":  [
+                                                                {
+                                                                    "updatedAt":  "2026-01-31T04:18:54.526Z",
+                                                                    "createdAt":  "2026-01-31T04:18:54.526Z",
+                                                                    "userId":  "e7ae9b6a-82b3-4499-98dd-9dfa5a9a4bf7",
+                                                                    "projectId":  "OT7ISehRO5UZE7SO",
+                                                                    "user":  {
+                                                                                 "updatedAt":  "2026-02-02T12:59:04.000Z",
+                                                                                 "createdAt":  "2026-01-31T04:18:54.018Z",
+                                                                                 "id":  "e7ae9b6a-82b3-4499-98dd-9dfa5a9a4bf7",
+                                                                                 "email":  "arthurbalaji2005@gmail.com",
+                                                                                 "firstName":  "Arthur balaji",
+                                                                                 "lastName":  "R",
+                                                                                 "personalizationAnswers":  null,
+                                                                                 "settings":  {
+                                                                                                  "userActivated":  true,
+                                                                                                  "firstSuccessfulWorkflowId":  "_FHnysNdPXwy5kiWcIxWr",
+                                                                                                  "userActivatedAt":  1769836235796
+                                                                                              },
+                                                                                 "disabled":  false,
+                                                                                 "mfaEnabled":  false,
+                                                                                 "lastActiveAt":  "2026-02-01",
+                                                                                 "isPending":  false
+                                                                             }
+                                                                }
+                                                            ]
+                                   }
+                   }
+               ],
+    "tags":  [
+
+             ],
+    "activeVersion":  {
+                          "updatedAt":  "2026-02-01T14:14:27.229Z",
+                          "createdAt":  "2026-02-01T14:14:27.229Z",
+                          "versionId":  "6db44970-d0f6-4253-8c9d-a8abf1a2253c",
+                          "workflowId":  "mwuBBoKgEQ6lWkT6",
+                          "nodes":  [
+                                        {
+                                            "parameters":  {
+                                                               "httpMethod":  "POST",
+                                                               "path":  "agent-5-redactor",
+                                                               "responseMode":  "responseNode",
+                                                               "options":  {
+
+                                                                           }
+                                                           },
+                                            "id":  "a5-webhook",
+                                            "name":  "Webhook",
+                                            "type":  "n8n-nodes-base.webhook",
+                                            "typeVersion":  2,
+                                            "position":  [
+                                                             250,
+                                                             300
+                                                         ],
+                                            "webhookId":  "agent-5-redactor"
+                                        },
+                                        {
+                                            "parameters":  {
+                                                               "jsCode":  "// CMRLVault AI - Redactor Agent (Role-Adaptive Content Redaction)\n\nconst rawInput = $input.first().json;\nconst inputData = rawInput.body || rawInput;\nconst content = inputData.content || inputData.text || \u0027\u0027;\nconst userClearance = parseInt(inputData.userClearance) || 1;\nconst userRole = inputData.userRole || \u0027STAFF\u0027;\nconst documentClearance = parseInt(inputData.documentClearance) || 1;\nconst documentType = inputData.documentType || \u0027OTHER\u0027;\nconst fileId = inputData.fileId || \u0027unknown\u0027;\nconst fileName = inputData.fileName || \u0027unknown\u0027;\n\nfunction getClearanceName(level) {\n  const names = { 1: \u0027PUBLIC\u0027, 2: \u0027INTERNAL\u0027, 3: \u0027CONFIDENTIAL\u0027, 4: \u0027RESTRICTED\u0027, 5: \u0027SECRET\u0027 };\n  return names[level] || \u0027UNKNOWN\u0027;\n}\n\nif (userClearance \u003c documentClearance) {\n  return {\n    json: {\n      success: true,\n      accessGranted: false,\n      accessLevel: \u0027DENIED\u0027,\n      content: `[ACCESS DENIED]\\n\\nThis document requires Security Clearance Level ${documentClearance}.\\nYour current clearance level is ${userClearance}.\\n\\nPlease contact your supervisor or use the Emergency Access feature if this is urgent.`,\n      originalLength: content.length,\n      redactedLength: 0,\n      redactedSections: [],\n      userClearance: userClearance,\n      documentClearance: documentClearance,\n      summary: `Access denied. Document requires Level ${documentClearance}, user has Level ${userClearance}.`,\n      agent: \u0027CMRLVault-Redactor-v1.0\u0027,\n    }\n  };\n}\n\nconst REDACTION_RULES = [\n  { patterns: [/CEO\\s+(?:communication|directive|decision|memo|order|instruction)[^.]*\\./gi, /(?:board\\s+)?(?:resolution|decision)\\s+(?:dated|no\\.?|number)[^.]*\\./gi], minClearance: 5, replacement: \u0027[EXECUTIVE CONTENT - LEVEL 5 CLEARANCE REQUIRED]\u0027, category: \u0027Executive Communications\u0027 },\n  { patterns: [/(?:tunnel|station|depot)\\s+(?:structural|security|emergency)\\s+(?:diagram|plan|layout|blueprint)[^.]*\\./gi, /(?:evacuation|emergency|escape)\\s+(?:route|plan|procedure|protocol)[^.]*\\./gi], minClearance: 5, replacement: \u0027[INFRASTRUCTURE SECURITY - LEVEL 5 CLEARANCE REQUIRED]\u0027, category: \u0027Infrastructure Security\u0027 },\n  { patterns: [/(?:total\\s+)?(?:budget|cost|expenditure|expense|financial)[^.]*(?:Rs\\.?|INR|crore|lakh)\\s*[\\d,]+(?:\\.\\d+)?[^.]*\\./gi, /(?:profit|loss|revenue|income|deficit)[^.]*(?:Rs\\.?|INR|crore|lakh)[^.]*\\./gi], minClearance: 4, replacement: \u0027[FINANCIAL DATA - LEVEL 4 CLEARANCE REQUIRED]\u0027, category: \u0027Financial Information\u0027 },\n  { patterns: [/(?:salary|compensation|pay\\s*(?:scale)?|ctc|remuneration|wage)[^.]*(?:Rs\\.?|INR)\\s*[\\d,]+[^.]*\\./gi, /(?:bonus|incentive|allowance|perquisite)[^.]*(?:Rs\\.?|INR)\\s*[\\d,]+[^.]*\\./gi], minClearance: 4, replacement: \u0027[HR/SALARY DATA - LEVEL 4 CLEARANCE REQUIRED]\u0027, category: \u0027HR \u0026 Salary Information\u0027 },\n  { patterns: [/(?:contract\\s+)?(?:value|amount|worth|consideration)[^.]*(?:Rs\\.?|INR|crore|lakh)\\s*[\\d,]+[^.]*\\./gi, /(?:tender|bid|quotation)\\s+(?:amount|value|price)[^.]*(?:Rs\\.?|INR)\\s*[\\d,]+[^.]*\\./gi], minClearance: 4, replacement: \u0027[CONTRACT VALUE - LEVEL 4 CLEARANCE REQUIRED]\u0027, category: \u0027Contract Information\u0027 },\n  { patterns: [/(?:vendor|contractor|supplier|bidder)\\s+(?:name|company|firm)[:\\s]+[A-Za-z\\s\u0026]+(?:Ltd|Pvt|Inc|Corp)?[^.]*\\./gi], minClearance: 3, replacement: \u0027[VENDOR DETAILS - LEVEL 3 CLEARANCE REQUIRED]\u0027, category: \u0027Vendor Information\u0027 },\n  { patterns: [/(?:project|work)\\s+(?:schedule|timeline|deadline|milestone)[^.]*(?:date|month|year)[^.]*\\./gi, /(?:completion|delivery|handover)\\s+date[^.]*\\./gi], minClearance: 3, replacement: \u0027[PROJECT TIMELINE - LEVEL 3 CLEARANCE REQUIRED]\u0027, category: \u0027Project Schedules\u0027 },\n  { patterns: [/(?:internal\\s+)?(?:memo|circular|notice)\\s+(?:no\\.?|number|ref)[^.]*\\./gi, /(?:meeting|discussion)\\s+(?:minutes|notes|summary)[^.]*\\./gi], minClearance: 2, replacement: \u0027[INTERNAL MEMO - LEVEL 2 CLEARANCE REQUIRED]\u0027, category: \u0027Internal Communications\u0027 }\n];\n\nlet redactedContent = content;\nconst redactedSections = [];\nlet totalRedactions = 0;\n\nfor (const rule of REDACTION_RULES) {\n  if (userClearance \u003c rule.minClearance) {\n    for (const pattern of rule.patterns) {\n      const matches = content.match(pattern) || [];\n      if (matches.length \u003e 0) {\n        redactedContent = redactedContent.replace(pattern, rule.replacement);\n        totalRedactions += matches.length;\n        const existingCategory = redactedSections.find(s =\u003e s.category === rule.category);\n        if (existingCategory) {\n          existingCategory.count += matches.length;\n        } else {\n          redactedSections.push({ category: rule.category, count: matches.length, requiredClearance: rule.minClearance, clearanceName: getClearanceName(rule.minClearance) });\n        }\n      }\n    }\n  }\n}\n\nlet accessLevel = \u0027FULL\u0027;\nlet accessDescription = \u0027Full document access granted. No content redacted.\u0027;\n\nif (totalRedactions \u003e 0) {\n  if (totalRedactions \u003e 10) { accessLevel = \u0027HEAVILY_REDACTED\u0027; accessDescription = `Significant portions redacted. ${totalRedactions} sections hidden.`; }\n  else if (totalRedactions \u003e 5) { accessLevel = \u0027REDACTED\u0027; accessDescription = `Multiple sections redacted. ${totalRedactions} sections require higher clearance.`; }\n  else { accessLevel = \u0027PARTIAL\u0027; accessDescription = `Some content redacted. ${totalRedactions} section(s) require higher clearance.`; }\n}\n\nlet summary = accessLevel === \u0027FULL\u0027 ? \u0027Full document access granted. All content visible.\u0027 : `Partial access. ${redactedSections.map(s =\u003e `${s.category} (${s.count} items, requires Level ${s.requiredClearance})`).join(\u0027; \u0027)}`;\n\nreturn {\n  json: {\n    success: true,\n    accessGranted: true,\n    accessLevel: accessLevel,\n    accessDescription: accessDescription,\n    content: redactedContent,\n    originalLength: content.length,\n    redactedLength: redactedContent.length,\n    totalRedactions: totalRedactions,\n    redactedSections: redactedSections,\n    fileId: fileId,\n    fileName: fileName,\n    userClearance: userClearance,\n    userClearanceName: getClearanceName(userClearance),\n    userRole: userRole,\n    documentClearance: documentClearance,\n    documentClearanceName: getClearanceName(documentClearance),\n    documentType: documentType,\n    summary: summary,\n    processedAt: new Date().toISOString(),\n    agent: \u0027CMRLVault-Redactor-v1.0\u0027,\n  }\n};"
+                                                           },
+                                            "id":  "a5-code",
+                                            "name":  "Role Adaptive Redaction",
+                                            "type":  "n8n-nodes-base.code",
+                                            "typeVersion":  2,
+                                            "position":  [
+                                                             470,
+                                                             300
+                                                         ]
+                                        },
+                                        {
+                                            "parameters":  {
+                                                               "respondWith":  "allIncomingItems",
+                                                               "options":  {
+
+                                                                           }
+                                                           },
+                                            "id":  "a5-respond",
+                                            "name":  "Respond to Webhook",
+                                            "type":  "n8n-nodes-base.respondToWebhook",
+                                            "typeVersion":  1.1,
+                                            "position":  [
+                                                             690,
+                                                             300
+                                                         ]
+                                        }
+                                    ],
+                          "connections":  {
+                                              "Webhook":  {
+                                                              "main":  [
+                                                                           [
+                                                                               {
+                                                                                   "node":  "Role Adaptive Redaction",
+                                                                                   "type":  "main",
+                                                                                   "index":  0
+                                                                               }
+                                                                           ]
+                                                                       ]
+                                                          },
+                                              "Role Adaptive Redaction":  {
+                                                                              "main":  [
+                                                                                           [
+                                                                                               {
+                                                                                                   "node":  "Respond to Webhook",
+                                                                                                   "type":  "main",
+                                                                                                   "index":  0
+                                                                                               }
+                                                                                           ]
+                                                                                       ]
+                                                                          }
+                                          },
+                          "authors":  "Arthur balaji R",
+                          "name":  null,
+                          "description":  null,
+                          "autosaved":  false,
+                          "workflowPublishHistory":  [
+                                                         {
+                                                             "createdAt":  "2026-02-01T14:14:27.307Z",
+                                                             "id":  23,
+                                                             "workflowId":  "mwuBBoKgEQ6lWkT6",
+                                                             "versionId":  "6db44970-d0f6-4253-8c9d-a8abf1a2253c",
+                                                             "event":  "activated",
+                                                             "userId":  "e7ae9b6a-82b3-4499-98dd-9dfa5a9a4bf7"
+                                                         }
+                                                     ]
+                      }
+}

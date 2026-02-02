@@ -1,0 +1,381 @@
+﻿{
+    "updatedAt":  "2026-02-01T14:28:54.375Z",
+    "createdAt":  "2026-02-01T13:05:44.366Z",
+    "id":  "i1Zp9oNePFu3hTYw",
+    "name":  "CMRLVault - Agent 2 - Classifier",
+    "description":  null,
+    "active":  true,
+    "isArchived":  false,
+    "nodes":  [
+                  {
+                      "parameters":  {
+                                         "httpMethod":  "POST",
+                                         "path":  "agent-2-classifier",
+                                         "responseMode":  "responseNode",
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "id":  "a2-webhook",
+                      "name":  "Webhook",
+                      "type":  "n8n-nodes-base.webhook",
+                      "typeVersion":  2,
+                      "position":  [
+                                       250,
+                                       300
+                                   ],
+                      "webhookId":  "agent-2-classifier"
+                  },
+                  {
+                      "parameters":  {
+                                         "jsCode":  "// Prepare data for Gemini API - handles both body-wrapped and direct JSON\nconst rawInput = $input.first().json;\nconst inputData = rawInput.body || rawInput;\n\n// Get sanitized text and escape for JSON\nconst sanitizedText = (inputData.sanitizedText || inputData.text || \u0027No text provided\u0027).toString();\nconst escapedText = sanitizedText.replace(/\\\\/g, \u0027\\\\\\\\\u0027).replace(/\"/g, \u0027\\\\\"\u0027).replace(/\\n/g, \u0027\\\\n\u0027).replace(/\\r/g, \u0027\\\\r\u0027).replace(/\\t/g, \u0027\\\\t\u0027);\n\nconst prompt = `You are a document classification AI for Chennai Metro Rail Limited (CMRL). Analyze the following document and respond with ONLY valid JSON (no markdown, no code blocks).\n\nClassification Schema:\n{\n  \"documentType\": \"TENDER | BLUEPRINT | MEMO | HR | CONTRACT | REPORT | FINANCIAL | LEGAL | OTHER\",\n  \"securityLevel\": 1-5,\n  \"department\": \"string\",\n  \"sensitiveKeywords\": [\"array of sensitive terms found\"],\n  \"riskScore\": 1-100,\n  \"summary\": [\"point 1\", \"point 2\", \"point 3\"]\n}\n\nSecurity Levels:\n- Level 1 (PUBLIC): Press releases, general info\n- Level 2 (INTERNAL): Internal memos, routine data\n- Level 3 (CONFIDENTIAL): Financial reports, project plans\n- Level 4 (RESTRICTED): Executive decisions, contracts\n- Level 5 (SECRET): Infrastructure blueprints, emergency protocols\n\nDocument to classify:\n---\n${sanitizedText}\n---\n\nRespond with JSON only:`;\n\nreturn {\n  json: {\n    fileName: inputData.fileName || \u0027unknown\u0027,\n    fileId: inputData.fileId || \u0027unknown\u0027,\n    geminiPayload: {\n      contents: [{ parts: [{ text: prompt }] }],\n      generationConfig: { temperature: 0.1, maxOutputTokens: 1024, topP: 0.8 }\n    }\n  }\n};"
+                                     },
+                      "id":  "a2-prepare",
+                      "name":  "Prepare Request",
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       360,
+                                       300
+                                   ]
+                  },
+                  {
+                      "parameters":  {
+                                         "method":  "POST",
+                                         "url":  "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent",
+                                         "sendQuery":  true,
+                                         "queryParameters":  {
+                                                                 "parameters":  [
+                                                                                    {
+                                                                                        "name":  "key",
+                                                                                        "value":  "AIzaSyAkYsFIGFDziuC6xTdnqjgKQI1arNh_I-k"
+                                                                                    }
+                                                                                ]
+                                                             },
+                                         "sendBody":  true,
+                                         "specifyBody":  "json",
+                                         "jsonBody":  "={{ JSON.stringify($json.geminiPayload) }}",
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "id":  "a2-http",
+                      "name":  "Gemini API",
+                      "type":  "n8n-nodes-base.httpRequest",
+                      "typeVersion":  4.2,
+                      "position":  [
+                                       530,
+                                       300
+                                   ]
+                  },
+                  {
+                      "parameters":  {
+                                         "jsCode":  "const httpResponse = $input.first().json;\nconst preparedData = $(\u0027Prepare Request\u0027).first().json;\nlet geminiText = \u0027\u0027;\ntry { geminiText = httpResponse.candidates?.[0]?.content?.parts?.[0]?.text || \u0027\u0027; } catch (e) { geminiText = \u0027\u0027; }\nlet classification;\ntry {\n  let cleanJson = geminiText.replace(/```json\\s*/gi, \u0027\u0027).replace(/```\\s*/gi, \u0027\u0027).trim();\n  classification = JSON.parse(cleanJson);\n} catch (e) {\n  classification = { documentType: \u0027OTHER\u0027, securityLevel: 3, department: \u0027UNKNOWN\u0027, sensitiveKeywords: [], riskScore: 50, summary: [\u0027AI classification failed\u0027, \u0027Manual review required\u0027], parseError: true };\n}\nlet securityLevel = Math.max(1, Math.min(5, parseInt(classification.securityLevel) || 3));\nconst clearanceNames = {1: \u0027PUBLIC\u0027, 2: \u0027INTERNAL\u0027, 3: \u0027CONFIDENTIAL\u0027, 4: \u0027RESTRICTED\u0027, 5: \u0027SECRET\u0027};\nreturn { json: { success: true, fileId: preparedData.fileId || \u0027unknown\u0027, fileName: preparedData.fileName || \u0027unknown\u0027, documentType: classification.documentType || \u0027OTHER\u0027, securityLevel: securityLevel, clearanceName: clearanceNames[securityLevel], department: classification.department || \u0027GENERAL\u0027, sensitiveKeywords: classification.sensitiveKeywords || [], riskScore: Math.min(100, Math.max(0, classification.riskScore || 50)), summary: classification.summary || [], classifiedBy: \u0027Gemini-2.0-Flash\u0027, classifiedAt: new Date().toISOString(), agent: \u0027CMRLVault-Classifier-v1.0\u0027 }};"
+                                     },
+                      "id":  "a2-code",
+                      "name":  "Parse Response",
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       700,
+                                       300
+                                   ]
+                  },
+                  {
+                      "parameters":  {
+                                         "respondWith":  "allIncomingItems",
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "id":  "a2-respond",
+                      "name":  "Respond to Webhook",
+                      "type":  "n8n-nodes-base.respondToWebhook",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       910,
+                                       300
+                                   ]
+                  }
+              ],
+    "connections":  {
+                        "Webhook":  {
+                                        "main":  [
+                                                     [
+                                                         {
+                                                             "node":  "Prepare Request",
+                                                             "type":  "main",
+                                                             "index":  0
+                                                         }
+                                                     ]
+                                                 ]
+                                    },
+                        "Prepare Request":  {
+                                                "main":  [
+                                                             [
+                                                                 {
+                                                                     "node":  "Gemini API",
+                                                                     "type":  "main",
+                                                                     "index":  0
+                                                                 }
+                                                             ]
+                                                         ]
+                                            },
+                        "Gemini API":  {
+                                           "main":  [
+                                                        [
+                                                            {
+                                                                "node":  "Parse Response",
+                                                                "type":  "main",
+                                                                "index":  0
+                                                            }
+                                                        ]
+                                                    ]
+                                       },
+                        "Parse Response":  {
+                                               "main":  [
+                                                            [
+                                                                {
+                                                                    "node":  "Respond to Webhook",
+                                                                    "type":  "main",
+                                                                    "index":  0
+                                                                }
+                                                            ]
+                                                        ]
+                                           }
+                    },
+    "settings":  {
+                     "executionOrder":  "v1",
+                     "callerPolicy":  "workflowsFromSameOwner",
+                     "availableInMCP":  false
+                 },
+    "staticData":  null,
+    "meta":  null,
+    "pinData":  null,
+    "versionId":  "da1b6f92-0393-4a5d-be3a-2acbad5fb368",
+    "activeVersionId":  "da1b6f92-0393-4a5d-be3a-2acbad5fb368",
+    "versionCounter":  38,
+    "triggerCount":  1,
+    "shared":  [
+                   {
+                       "updatedAt":  "2026-02-01T13:05:44.369Z",
+                       "createdAt":  "2026-02-01T13:05:44.369Z",
+                       "role":  "workflow:owner",
+                       "workflowId":  "i1Zp9oNePFu3hTYw",
+                       "projectId":  "OT7ISehRO5UZE7SO",
+                       "project":  {
+                                       "updatedAt":  "2026-01-31T04:26:58.218Z",
+                                       "createdAt":  "2026-01-31T04:18:54.526Z",
+                                       "id":  "OT7ISehRO5UZE7SO",
+                                       "name":  "Arthur balaji R \u003carthurbalaji2005@gmail.com\u003e",
+                                       "type":  "personal",
+                                       "icon":  null,
+                                       "description":  null,
+                                       "creatorId":  "e7ae9b6a-82b3-4499-98dd-9dfa5a9a4bf7",
+                                       "projectRelations":  [
+                                                                {
+                                                                    "updatedAt":  "2026-01-31T04:18:54.526Z",
+                                                                    "createdAt":  "2026-01-31T04:18:54.526Z",
+                                                                    "userId":  "e7ae9b6a-82b3-4499-98dd-9dfa5a9a4bf7",
+                                                                    "projectId":  "OT7ISehRO5UZE7SO",
+                                                                    "user":  {
+                                                                                 "updatedAt":  "2026-02-02T12:59:04.000Z",
+                                                                                 "createdAt":  "2026-01-31T04:18:54.018Z",
+                                                                                 "id":  "e7ae9b6a-82b3-4499-98dd-9dfa5a9a4bf7",
+                                                                                 "email":  "arthurbalaji2005@gmail.com",
+                                                                                 "firstName":  "Arthur balaji",
+                                                                                 "lastName":  "R",
+                                                                                 "personalizationAnswers":  null,
+                                                                                 "settings":  {
+                                                                                                  "userActivated":  true,
+                                                                                                  "firstSuccessfulWorkflowId":  "_FHnysNdPXwy5kiWcIxWr",
+                                                                                                  "userActivatedAt":  1769836235796
+                                                                                              },
+                                                                                 "disabled":  false,
+                                                                                 "mfaEnabled":  false,
+                                                                                 "lastActiveAt":  "2026-02-01",
+                                                                                 "isPending":  false
+                                                                             }
+                                                                }
+                                                            ]
+                                   }
+                   }
+               ],
+    "tags":  [
+
+             ],
+    "activeVersion":  {
+                          "updatedAt":  "2026-02-01T14:23:11.554Z",
+                          "createdAt":  "2026-02-01T14:23:11.554Z",
+                          "versionId":  "da1b6f92-0393-4a5d-be3a-2acbad5fb368",
+                          "workflowId":  "i1Zp9oNePFu3hTYw",
+                          "nodes":  [
+                                        {
+                                            "parameters":  {
+                                                               "httpMethod":  "POST",
+                                                               "path":  "agent-2-classifier",
+                                                               "responseMode":  "responseNode",
+                                                               "options":  {
+
+                                                                           }
+                                                           },
+                                            "id":  "a2-webhook",
+                                            "name":  "Webhook",
+                                            "type":  "n8n-nodes-base.webhook",
+                                            "typeVersion":  2,
+                                            "position":  [
+                                                             250,
+                                                             300
+                                                         ],
+                                            "webhookId":  "agent-2-classifier"
+                                        },
+                                        {
+                                            "parameters":  {
+                                                               "jsCode":  "// Prepare data for Gemini API - handles both body-wrapped and direct JSON\nconst rawInput = $input.first().json;\nconst inputData = rawInput.body || rawInput;\n\n// Get sanitized text and escape for JSON\nconst sanitizedText = (inputData.sanitizedText || inputData.text || \u0027No text provided\u0027).toString();\nconst escapedText = sanitizedText.replace(/\\\\/g, \u0027\\\\\\\\\u0027).replace(/\"/g, \u0027\\\\\"\u0027).replace(/\\n/g, \u0027\\\\n\u0027).replace(/\\r/g, \u0027\\\\r\u0027).replace(/\\t/g, \u0027\\\\t\u0027);\n\nconst prompt = `You are a document classification AI for Chennai Metro Rail Limited (CMRL). Analyze the following document and respond with ONLY valid JSON (no markdown, no code blocks).\n\nClassification Schema:\n{\n  \"documentType\": \"TENDER | BLUEPRINT | MEMO | HR | CONTRACT | REPORT | FINANCIAL | LEGAL | OTHER\",\n  \"securityLevel\": 1-5,\n  \"department\": \"string\",\n  \"sensitiveKeywords\": [\"array of sensitive terms found\"],\n  \"riskScore\": 1-100,\n  \"summary\": [\"point 1\", \"point 2\", \"point 3\"]\n}\n\nSecurity Levels:\n- Level 1 (PUBLIC): Press releases, general info\n- Level 2 (INTERNAL): Internal memos, routine data\n- Level 3 (CONFIDENTIAL): Financial reports, project plans\n- Level 4 (RESTRICTED): Executive decisions, contracts\n- Level 5 (SECRET): Infrastructure blueprints, emergency protocols\n\nDocument to classify:\n---\n${sanitizedText}\n---\n\nRespond with JSON only:`;\n\nreturn {\n  json: {\n    fileName: inputData.fileName || \u0027unknown\u0027,\n    fileId: inputData.fileId || \u0027unknown\u0027,\n    geminiPayload: {\n      contents: [{ parts: [{ text: prompt }] }],\n      generationConfig: { temperature: 0.1, maxOutputTokens: 1024, topP: 0.8 }\n    }\n  }\n};"
+                                                           },
+                                            "id":  "a2-prepare",
+                                            "name":  "Prepare Request",
+                                            "type":  "n8n-nodes-base.code",
+                                            "typeVersion":  2,
+                                            "position":  [
+                                                             360,
+                                                             300
+                                                         ]
+                                        },
+                                        {
+                                            "parameters":  {
+                                                               "method":  "POST",
+                                                               "url":  "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent",
+                                                               "sendQuery":  true,
+                                                               "queryParameters":  {
+                                                                                       "parameters":  [
+                                                                                                          {
+                                                                                                              "name":  "key",
+                                                                                                              "value":  "AIzaSyAkYsFIGFDziuC6xTdnqjgKQI1arNh_I-k"
+                                                                                                          }
+                                                                                                      ]
+                                                                                   },
+                                                               "sendBody":  true,
+                                                               "specifyBody":  "json",
+                                                               "jsonBody":  "={{ JSON.stringify($json.geminiPayload) }}",
+                                                               "options":  {
+
+                                                                           }
+                                                           },
+                                            "id":  "a2-http",
+                                            "name":  "Gemini API",
+                                            "type":  "n8n-nodes-base.httpRequest",
+                                            "typeVersion":  4.2,
+                                            "position":  [
+                                                             530,
+                                                             300
+                                                         ]
+                                        },
+                                        {
+                                            "parameters":  {
+                                                               "jsCode":  "const httpResponse = $input.first().json;\nconst preparedData = $(\u0027Prepare Request\u0027).first().json;\nlet geminiText = \u0027\u0027;\ntry { geminiText = httpResponse.candidates?.[0]?.content?.parts?.[0]?.text || \u0027\u0027; } catch (e) { geminiText = \u0027\u0027; }\nlet classification;\ntry {\n  let cleanJson = geminiText.replace(/```json\\s*/gi, \u0027\u0027).replace(/```\\s*/gi, \u0027\u0027).trim();\n  classification = JSON.parse(cleanJson);\n} catch (e) {\n  classification = { documentType: \u0027OTHER\u0027, securityLevel: 3, department: \u0027UNKNOWN\u0027, sensitiveKeywords: [], riskScore: 50, summary: [\u0027AI classification failed\u0027, \u0027Manual review required\u0027], parseError: true };\n}\nlet securityLevel = Math.max(1, Math.min(5, parseInt(classification.securityLevel) || 3));\nconst clearanceNames = {1: \u0027PUBLIC\u0027, 2: \u0027INTERNAL\u0027, 3: \u0027CONFIDENTIAL\u0027, 4: \u0027RESTRICTED\u0027, 5: \u0027SECRET\u0027};\nreturn { json: { success: true, fileId: preparedData.fileId || \u0027unknown\u0027, fileName: preparedData.fileName || \u0027unknown\u0027, documentType: classification.documentType || \u0027OTHER\u0027, securityLevel: securityLevel, clearanceName: clearanceNames[securityLevel], department: classification.department || \u0027GENERAL\u0027, sensitiveKeywords: classification.sensitiveKeywords || [], riskScore: Math.min(100, Math.max(0, classification.riskScore || 50)), summary: classification.summary || [], classifiedBy: \u0027Gemini-2.0-Flash\u0027, classifiedAt: new Date().toISOString(), agent: \u0027CMRLVault-Classifier-v1.0\u0027 }};"
+                                                           },
+                                            "id":  "a2-code",
+                                            "name":  "Parse Response",
+                                            "type":  "n8n-nodes-base.code",
+                                            "typeVersion":  2,
+                                            "position":  [
+                                                             700,
+                                                             300
+                                                         ]
+                                        },
+                                        {
+                                            "parameters":  {
+                                                               "respondWith":  "allIncomingItems",
+                                                               "options":  {
+
+                                                                           }
+                                                           },
+                                            "id":  "a2-respond",
+                                            "name":  "Respond to Webhook",
+                                            "type":  "n8n-nodes-base.respondToWebhook",
+                                            "typeVersion":  1.1,
+                                            "position":  [
+                                                             910,
+                                                             300
+                                                         ]
+                                        }
+                                    ],
+                          "connections":  {
+                                              "Webhook":  {
+                                                              "main":  [
+                                                                           [
+                                                                               {
+                                                                                   "node":  "Prepare Request",
+                                                                                   "type":  "main",
+                                                                                   "index":  0
+                                                                               }
+                                                                           ]
+                                                                       ]
+                                                          },
+                                              "Prepare Request":  {
+                                                                      "main":  [
+                                                                                   [
+                                                                                       {
+                                                                                           "node":  "Gemini API",
+                                                                                           "type":  "main",
+                                                                                           "index":  0
+                                                                                       }
+                                                                                   ]
+                                                                               ]
+                                                                  },
+                                              "Gemini API":  {
+                                                                 "main":  [
+                                                                              [
+                                                                                  {
+                                                                                      "node":  "Parse Response",
+                                                                                      "type":  "main",
+                                                                                      "index":  0
+                                                                                  }
+                                                                              ]
+                                                                          ]
+                                                             },
+                                              "Parse Response":  {
+                                                                     "main":  [
+                                                                                  [
+                                                                                      {
+                                                                                          "node":  "Respond to Webhook",
+                                                                                          "type":  "main",
+                                                                                          "index":  0
+                                                                                      }
+                                                                                  ]
+                                                                              ]
+                                                                 }
+                                          },
+                          "authors":  "Arthur balaji R",
+                          "name":  null,
+                          "description":  null,
+                          "autosaved":  false,
+                          "workflowPublishHistory":  [
+                                                         {
+                                                             "createdAt":  "2026-02-01T14:23:11.623Z",
+                                                             "id":  24,
+                                                             "workflowId":  "i1Zp9oNePFu3hTYw",
+                                                             "versionId":  "da1b6f92-0393-4a5d-be3a-2acbad5fb368",
+                                                             "event":  "activated",
+                                                             "userId":  "e7ae9b6a-82b3-4499-98dd-9dfa5a9a4bf7"
+                                                         },
+                                                         {
+                                                             "createdAt":  "2026-02-01T14:23:19.199Z",
+                                                             "id":  25,
+                                                             "workflowId":  "i1Zp9oNePFu3hTYw",
+                                                             "versionId":  "da1b6f92-0393-4a5d-be3a-2acbad5fb368",
+                                                             "event":  "activated",
+                                                             "userId":  "e7ae9b6a-82b3-4499-98dd-9dfa5a9a4bf7"
+                                                         },
+                                                         {
+                                                             "createdAt":  "2026-02-01T14:28:54.435Z",
+                                                             "id":  28,
+                                                             "workflowId":  "i1Zp9oNePFu3hTYw",
+                                                             "versionId":  "da1b6f92-0393-4a5d-be3a-2acbad5fb368",
+                                                             "event":  "activated",
+                                                             "userId":  "e7ae9b6a-82b3-4499-98dd-9dfa5a9a4bf7"
+                                                         }
+                                                     ]
+                      }
+}

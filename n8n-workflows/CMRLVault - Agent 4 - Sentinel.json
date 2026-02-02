@@ -1,0 +1,245 @@
+﻿{
+    "updatedAt":  "2026-02-01T14:13:09.050Z",
+    "createdAt":  "2026-02-01T13:07:36.431Z",
+    "id":  "p4aP6qnsdr1txzbU",
+    "name":  "CMRLVault - Agent 4 - Sentinel",
+    "description":  null,
+    "active":  true,
+    "isArchived":  false,
+    "nodes":  [
+                  {
+                      "parameters":  {
+                                         "httpMethod":  "POST",
+                                         "path":  "agent-4-sentinel",
+                                         "responseMode":  "responseNode",
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "id":  "a4-webhook",
+                      "name":  "Webhook",
+                      "type":  "n8n-nodes-base.webhook",
+                      "typeVersion":  2,
+                      "position":  [
+                                       250,
+                                       300
+                                   ],
+                      "webhookId":  "agent-4-sentinel"
+                  },
+                  {
+                      "parameters":  {
+                                         "jsCode":  "// CMRLVault AI - Sentinel Agent (Behavior Monitor)\n\nconst rawInput = $input.first().json;\nconst inputData = rawInput.body || rawInput;\nconst userId = inputData.userId || \u0027unknown\u0027;\nconst userRole = inputData.userRole || \u0027unknown\u0027;\nconst activities = inputData.activities || [];\nconst currentAction = inputData.currentAction || {};\n\nconst THRESHOLDS = {\n  BURST_ACTIVITY: { count: 10, windowMinutes: 1, score: 35, description: \u0027Excessive rapid actions detected\u0027 },\n  FAILED_ATTEMPTS: { count: 3, windowMinutes: 5, score: 40, description: \u0027Multiple access denials in short period\u0027 },\n  LATERAL_MOVEMENT: { departments: 4, windowMinutes: 15, score: 45, description: \u0027Accessing multiple unrelated departments\u0027 },\n  UNUSUAL_HOURS: { startHour: 0, endHour: 5, score: 25, description: \u0027Activity during non-business hours\u0027 },\n  CLEARANCE_PROBING: { count: 5, windowMinutes: 10, score: 50, description: \u0027Repeated attempts to access above clearance level\u0027 },\n  BULK_DOWNLOAD: { count: 20, windowMinutes: 30, score: 55, description: \u0027Unusually high number of document downloads\u0027 },\n  SENSITIVE_ACCESS: { level: 4, count: 3, windowMinutes: 60, score: 30, description: \u0027Multiple high-security document accesses\u0027 }\n};\n\nconst now = Date.now();\n\nfunction getRecentActivities(windowMinutes) {\n  const windowMs = windowMinutes * 60 * 1000;\n  return activities.filter(a =\u003e {\n    const activityTime = new Date(a.timestamp).getTime();\n    return (now - activityTime) \u003c windowMs;\n  });\n}\n\nlet threatScore = 0;\nconst detectedPatterns = [];\nconst recommendations = [];\n\n// 1. Burst Activity\nconst burstWindow = getRecentActivities(THRESHOLDS.BURST_ACTIVITY.windowMinutes);\nif (burstWindow.length \u003e= THRESHOLDS.BURST_ACTIVITY.count) {\n  threatScore += THRESHOLDS.BURST_ACTIVITY.score;\n  detectedPatterns.push({ pattern: \u0027BURST_ACTIVITY\u0027, severity: \u0027HIGH\u0027, description: THRESHOLDS.BURST_ACTIVITY.description, details: `${burstWindow.length} actions in ${THRESHOLDS.BURST_ACTIVITY.windowMinutes} minute(s)`, score: THRESHOLDS.BURST_ACTIVITY.score });\n}\n\n// 2. Failed Attempts\nconst failedWindow = getRecentActivities(THRESHOLDS.FAILED_ATTEMPTS.windowMinutes);\nconst failedAttempts = failedWindow.filter(a =\u003e a.action === \u0027ACCESS_DENIED\u0027 || a.status === \u0027denied\u0027 || a.success === false);\nif (failedAttempts.length \u003e= THRESHOLDS.FAILED_ATTEMPTS.count) {\n  threatScore += THRESHOLDS.FAILED_ATTEMPTS.score;\n  detectedPatterns.push({ pattern: \u0027FAILED_ATTEMPTS\u0027, severity: \u0027HIGH\u0027, description: THRESHOLDS.FAILED_ATTEMPTS.description, details: `${failedAttempts.length} failed attempts detected`, score: THRESHOLDS.FAILED_ATTEMPTS.score });\n  recommendations.push(\u0027Enable enhanced monitoring for this user\u0027);\n}\n\n// 3. Lateral Movement\nconst lateralWindow = getRecentActivities(THRESHOLDS.LATERAL_MOVEMENT.windowMinutes);\nconst departmentsAccessed = new Set(lateralWindow.map(a =\u003e a.department || a.documentDepartment).filter(Boolean));\nif (departmentsAccessed.size \u003e= THRESHOLDS.LATERAL_MOVEMENT.departments) {\n  threatScore += THRESHOLDS.LATERAL_MOVEMENT.score;\n  detectedPatterns.push({ pattern: \u0027LATERAL_MOVEMENT\u0027, severity: \u0027MEDIUM\u0027, description: THRESHOLDS.LATERAL_MOVEMENT.description, details: `Accessed ${departmentsAccessed.size} departments: ${[...departmentsAccessed].join(\u0027, \u0027)}`, score: THRESHOLDS.LATERAL_MOVEMENT.score });\n}\n\n// 4. Unusual Hours\nconst currentHour = new Date().getHours();\nif (currentHour \u003e= THRESHOLDS.UNUSUAL_HOURS.startHour \u0026\u0026 currentHour \u003c THRESHOLDS.UNUSUAL_HOURS.endHour) {\n  threatScore += THRESHOLDS.UNUSUAL_HOURS.score;\n  detectedPatterns.push({ pattern: \u0027UNUSUAL_HOURS\u0027, severity: \u0027LOW\u0027, description: THRESHOLDS.UNUSUAL_HOURS.description, details: `Activity at ${currentHour}:00 hours`, score: THRESHOLDS.UNUSUAL_HOURS.score });\n}\n\n// 5. Clearance Probing\nconst probingWindow = getRecentActivities(THRESHOLDS.CLEARANCE_PROBING.windowMinutes);\nconst clearanceProbes = probingWindow.filter(a =\u003e a.reason?.includes(\u0027insufficient clearance\u0027) || a.action === \u0027CLEARANCE_DENIED\u0027 || a.accessDenied === true);\nif (clearanceProbes.length \u003e= THRESHOLDS.CLEARANCE_PROBING.count) {\n  threatScore += THRESHOLDS.CLEARANCE_PROBING.score;\n  detectedPatterns.push({ pattern: \u0027CLEARANCE_PROBING\u0027, severity: \u0027CRITICAL\u0027, description: THRESHOLDS.CLEARANCE_PROBING.description, details: `${clearanceProbes.length} clearance violations attempted`, score: THRESHOLDS.CLEARANCE_PROBING.score });\n  recommendations.push(\u0027Consider immediate account review\u0027);\n  recommendations.push(\u0027Notify security administrator\u0027);\n}\n\n// 6. Bulk Downloads\nconst downloadWindow = getRecentActivities(THRESHOLDS.BULK_DOWNLOAD.windowMinutes);\nconst downloads = downloadWindow.filter(a =\u003e a.action === \u0027DOWNLOAD\u0027 || a.type === \u0027download\u0027);\nif (downloads.length \u003e= THRESHOLDS.BULK_DOWNLOAD.count) {\n  threatScore += THRESHOLDS.BULK_DOWNLOAD.score;\n  detectedPatterns.push({ pattern: \u0027BULK_DOWNLOAD\u0027, severity: \u0027CRITICAL\u0027, description: THRESHOLDS.BULK_DOWNLOAD.description, details: `${downloads.length} downloads in ${THRESHOLDS.BULK_DOWNLOAD.windowMinutes} minutes`, score: THRESHOLDS.BULK_DOWNLOAD.score });\n  recommendations.push(\u0027Review downloaded documents\u0027);\n}\n\n// 7. Sensitive Access\nconst sensitiveWindow = getRecentActivities(THRESHOLDS.SENSITIVE_ACCESS.windowMinutes);\nconst sensitiveAccess = sensitiveWindow.filter(a =\u003e (a.documentLevel || a.securityLevel || 0) \u003e= THRESHOLDS.SENSITIVE_ACCESS.level);\nif (sensitiveAccess.length \u003e= THRESHOLDS.SENSITIVE_ACCESS.count) {\n  threatScore += THRESHOLDS.SENSITIVE_ACCESS.score;\n  detectedPatterns.push({ pattern: \u0027SENSITIVE_ACCESS\u0027, severity: \u0027MEDIUM\u0027, description: THRESHOLDS.SENSITIVE_ACCESS.description, details: `${sensitiveAccess.length} Level ${THRESHOLDS.SENSITIVE_ACCESS.level}+ document accesses`, score: THRESHOLDS.SENSITIVE_ACCESS.score });\n}\n\nlet threatLevel = \u0027LOW\u0027;\nlet recommendation = \u0027ALLOW\u0027;\nlet reason = \u0027Normal activity pattern detected.\u0027;\n\nif (threatScore \u003e= 100) {\n  threatLevel = \u0027CRITICAL\u0027; recommendation = \u0027SUSPEND\u0027; reason = \u0027Critical threat level reached. Immediate account suspension recommended.\u0027;\n} else if (threatScore \u003e= 70) {\n  threatLevel = \u0027HIGH\u0027; recommendation = \u0027RESTRICT\u0027; reason = \u0027High-risk behavior patterns detected. Access restrictions recommended.\u0027;\n} else if (threatScore \u003e= 40) {\n  threatLevel = \u0027MEDIUM\u0027; recommendation = \u0027WARN\u0027; reason = \u0027Suspicious patterns detected. User should be warned and monitored.\u0027;\n} else if (threatScore \u003e= 20) {\n  threatLevel = \u0027LOW\u0027; recommendation = \u0027MONITOR\u0027; reason = \u0027Minor anomalies detected. Enhanced monitoring enabled.\u0027;\n}\n\nreturn {\n  json: {\n    success: true,\n    userId: userId,\n    userRole: userRole,\n    threatLevel: threatLevel,\n    threatScore: Math.min(threatScore, 100),\n    recommendation: recommendation,\n    reason: reason,\n    patternsDetected: detectedPatterns.length,\n    patterns: detectedPatterns,\n    recommendations: recommendations,\n    analysisStats: {\n      activitiesAnalyzed: activities.length,\n      timeframeMinutes: 60,\n      departmentsAccessed: departmentsAccessed.size,\n      failedAttempts: failedAttempts.length,\n    },\n    currentActionAllowed: recommendation !== \u0027SUSPEND\u0027 \u0026\u0026 recommendation !== \u0027RESTRICT\u0027,\n    analyzedAt: new Date().toISOString(),\n    agent: \u0027CMRLVault-Sentinel-v1.0\u0027,\n  }\n};"
+                                     },
+                      "id":  "a4-code",
+                      "name":  "Behavior Analysis",
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       470,
+                                       300
+                                   ]
+                  },
+                  {
+                      "parameters":  {
+                                         "respondWith":  "allIncomingItems",
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "id":  "a4-respond",
+                      "name":  "Respond to Webhook",
+                      "type":  "n8n-nodes-base.respondToWebhook",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       690,
+                                       300
+                                   ]
+                  }
+              ],
+    "connections":  {
+                        "Webhook":  {
+                                        "main":  [
+                                                     [
+                                                         {
+                                                             "node":  "Behavior Analysis",
+                                                             "type":  "main",
+                                                             "index":  0
+                                                         }
+                                                     ]
+                                                 ]
+                                    },
+                        "Behavior Analysis":  {
+                                                  "main":  [
+                                                               [
+                                                                   {
+                                                                       "node":  "Respond to Webhook",
+                                                                       "type":  "main",
+                                                                       "index":  0
+                                                                   }
+                                                               ]
+                                                           ]
+                                              }
+                    },
+    "settings":  {
+                     "executionOrder":  "v1",
+                     "callerPolicy":  "workflowsFromSameOwner",
+                     "availableInMCP":  false
+                 },
+    "staticData":  null,
+    "meta":  null,
+    "pinData":  null,
+    "versionId":  "e7481129-b487-4c2c-aed7-46f7895dc6fd",
+    "activeVersionId":  "e7481129-b487-4c2c-aed7-46f7895dc6fd",
+    "versionCounter":  11,
+    "triggerCount":  1,
+    "shared":  [
+                   {
+                       "updatedAt":  "2026-02-01T13:07:36.434Z",
+                       "createdAt":  "2026-02-01T13:07:36.434Z",
+                       "role":  "workflow:owner",
+                       "workflowId":  "p4aP6qnsdr1txzbU",
+                       "projectId":  "OT7ISehRO5UZE7SO",
+                       "project":  {
+                                       "updatedAt":  "2026-01-31T04:26:58.218Z",
+                                       "createdAt":  "2026-01-31T04:18:54.526Z",
+                                       "id":  "OT7ISehRO5UZE7SO",
+                                       "name":  "Arthur balaji R \u003carthurbalaji2005@gmail.com\u003e",
+                                       "type":  "personal",
+                                       "icon":  null,
+                                       "description":  null,
+                                       "creatorId":  "e7ae9b6a-82b3-4499-98dd-9dfa5a9a4bf7",
+                                       "projectRelations":  [
+                                                                {
+                                                                    "updatedAt":  "2026-01-31T04:18:54.526Z",
+                                                                    "createdAt":  "2026-01-31T04:18:54.526Z",
+                                                                    "userId":  "e7ae9b6a-82b3-4499-98dd-9dfa5a9a4bf7",
+                                                                    "projectId":  "OT7ISehRO5UZE7SO",
+                                                                    "user":  {
+                                                                                 "updatedAt":  "2026-02-02T12:59:04.000Z",
+                                                                                 "createdAt":  "2026-01-31T04:18:54.018Z",
+                                                                                 "id":  "e7ae9b6a-82b3-4499-98dd-9dfa5a9a4bf7",
+                                                                                 "email":  "arthurbalaji2005@gmail.com",
+                                                                                 "firstName":  "Arthur balaji",
+                                                                                 "lastName":  "R",
+                                                                                 "personalizationAnswers":  null,
+                                                                                 "settings":  {
+                                                                                                  "userActivated":  true,
+                                                                                                  "firstSuccessfulWorkflowId":  "_FHnysNdPXwy5kiWcIxWr",
+                                                                                                  "userActivatedAt":  1769836235796
+                                                                                              },
+                                                                                 "disabled":  false,
+                                                                                 "mfaEnabled":  false,
+                                                                                 "lastActiveAt":  "2026-02-01",
+                                                                                 "isPending":  false
+                                                                             }
+                                                                }
+                                                            ]
+                                   }
+                   }
+               ],
+    "tags":  [
+
+             ],
+    "activeVersion":  {
+                          "updatedAt":  "2026-02-01T14:13:03.060Z",
+                          "createdAt":  "2026-02-01T14:13:03.060Z",
+                          "versionId":  "e7481129-b487-4c2c-aed7-46f7895dc6fd",
+                          "workflowId":  "p4aP6qnsdr1txzbU",
+                          "nodes":  [
+                                        {
+                                            "parameters":  {
+                                                               "httpMethod":  "POST",
+                                                               "path":  "agent-4-sentinel",
+                                                               "responseMode":  "responseNode",
+                                                               "options":  {
+
+                                                                           }
+                                                           },
+                                            "id":  "a4-webhook",
+                                            "name":  "Webhook",
+                                            "type":  "n8n-nodes-base.webhook",
+                                            "typeVersion":  2,
+                                            "position":  [
+                                                             250,
+                                                             300
+                                                         ],
+                                            "webhookId":  "agent-4-sentinel"
+                                        },
+                                        {
+                                            "parameters":  {
+                                                               "jsCode":  "// CMRLVault AI - Sentinel Agent (Behavior Monitor)\n\nconst rawInput = $input.first().json;\nconst inputData = rawInput.body || rawInput;\nconst userId = inputData.userId || \u0027unknown\u0027;\nconst userRole = inputData.userRole || \u0027unknown\u0027;\nconst activities = inputData.activities || [];\nconst currentAction = inputData.currentAction || {};\n\nconst THRESHOLDS = {\n  BURST_ACTIVITY: { count: 10, windowMinutes: 1, score: 35, description: \u0027Excessive rapid actions detected\u0027 },\n  FAILED_ATTEMPTS: { count: 3, windowMinutes: 5, score: 40, description: \u0027Multiple access denials in short period\u0027 },\n  LATERAL_MOVEMENT: { departments: 4, windowMinutes: 15, score: 45, description: \u0027Accessing multiple unrelated departments\u0027 },\n  UNUSUAL_HOURS: { startHour: 0, endHour: 5, score: 25, description: \u0027Activity during non-business hours\u0027 },\n  CLEARANCE_PROBING: { count: 5, windowMinutes: 10, score: 50, description: \u0027Repeated attempts to access above clearance level\u0027 },\n  BULK_DOWNLOAD: { count: 20, windowMinutes: 30, score: 55, description: \u0027Unusually high number of document downloads\u0027 },\n  SENSITIVE_ACCESS: { level: 4, count: 3, windowMinutes: 60, score: 30, description: \u0027Multiple high-security document accesses\u0027 }\n};\n\nconst now = Date.now();\n\nfunction getRecentActivities(windowMinutes) {\n  const windowMs = windowMinutes * 60 * 1000;\n  return activities.filter(a =\u003e {\n    const activityTime = new Date(a.timestamp).getTime();\n    return (now - activityTime) \u003c windowMs;\n  });\n}\n\nlet threatScore = 0;\nconst detectedPatterns = [];\nconst recommendations = [];\n\n// 1. Burst Activity\nconst burstWindow = getRecentActivities(THRESHOLDS.BURST_ACTIVITY.windowMinutes);\nif (burstWindow.length \u003e= THRESHOLDS.BURST_ACTIVITY.count) {\n  threatScore += THRESHOLDS.BURST_ACTIVITY.score;\n  detectedPatterns.push({ pattern: \u0027BURST_ACTIVITY\u0027, severity: \u0027HIGH\u0027, description: THRESHOLDS.BURST_ACTIVITY.description, details: `${burstWindow.length} actions in ${THRESHOLDS.BURST_ACTIVITY.windowMinutes} minute(s)`, score: THRESHOLDS.BURST_ACTIVITY.score });\n}\n\n// 2. Failed Attempts\nconst failedWindow = getRecentActivities(THRESHOLDS.FAILED_ATTEMPTS.windowMinutes);\nconst failedAttempts = failedWindow.filter(a =\u003e a.action === \u0027ACCESS_DENIED\u0027 || a.status === \u0027denied\u0027 || a.success === false);\nif (failedAttempts.length \u003e= THRESHOLDS.FAILED_ATTEMPTS.count) {\n  threatScore += THRESHOLDS.FAILED_ATTEMPTS.score;\n  detectedPatterns.push({ pattern: \u0027FAILED_ATTEMPTS\u0027, severity: \u0027HIGH\u0027, description: THRESHOLDS.FAILED_ATTEMPTS.description, details: `${failedAttempts.length} failed attempts detected`, score: THRESHOLDS.FAILED_ATTEMPTS.score });\n  recommendations.push(\u0027Enable enhanced monitoring for this user\u0027);\n}\n\n// 3. Lateral Movement\nconst lateralWindow = getRecentActivities(THRESHOLDS.LATERAL_MOVEMENT.windowMinutes);\nconst departmentsAccessed = new Set(lateralWindow.map(a =\u003e a.department || a.documentDepartment).filter(Boolean));\nif (departmentsAccessed.size \u003e= THRESHOLDS.LATERAL_MOVEMENT.departments) {\n  threatScore += THRESHOLDS.LATERAL_MOVEMENT.score;\n  detectedPatterns.push({ pattern: \u0027LATERAL_MOVEMENT\u0027, severity: \u0027MEDIUM\u0027, description: THRESHOLDS.LATERAL_MOVEMENT.description, details: `Accessed ${departmentsAccessed.size} departments: ${[...departmentsAccessed].join(\u0027, \u0027)}`, score: THRESHOLDS.LATERAL_MOVEMENT.score });\n}\n\n// 4. Unusual Hours\nconst currentHour = new Date().getHours();\nif (currentHour \u003e= THRESHOLDS.UNUSUAL_HOURS.startHour \u0026\u0026 currentHour \u003c THRESHOLDS.UNUSUAL_HOURS.endHour) {\n  threatScore += THRESHOLDS.UNUSUAL_HOURS.score;\n  detectedPatterns.push({ pattern: \u0027UNUSUAL_HOURS\u0027, severity: \u0027LOW\u0027, description: THRESHOLDS.UNUSUAL_HOURS.description, details: `Activity at ${currentHour}:00 hours`, score: THRESHOLDS.UNUSUAL_HOURS.score });\n}\n\n// 5. Clearance Probing\nconst probingWindow = getRecentActivities(THRESHOLDS.CLEARANCE_PROBING.windowMinutes);\nconst clearanceProbes = probingWindow.filter(a =\u003e a.reason?.includes(\u0027insufficient clearance\u0027) || a.action === \u0027CLEARANCE_DENIED\u0027 || a.accessDenied === true);\nif (clearanceProbes.length \u003e= THRESHOLDS.CLEARANCE_PROBING.count) {\n  threatScore += THRESHOLDS.CLEARANCE_PROBING.score;\n  detectedPatterns.push({ pattern: \u0027CLEARANCE_PROBING\u0027, severity: \u0027CRITICAL\u0027, description: THRESHOLDS.CLEARANCE_PROBING.description, details: `${clearanceProbes.length} clearance violations attempted`, score: THRESHOLDS.CLEARANCE_PROBING.score });\n  recommendations.push(\u0027Consider immediate account review\u0027);\n  recommendations.push(\u0027Notify security administrator\u0027);\n}\n\n// 6. Bulk Downloads\nconst downloadWindow = getRecentActivities(THRESHOLDS.BULK_DOWNLOAD.windowMinutes);\nconst downloads = downloadWindow.filter(a =\u003e a.action === \u0027DOWNLOAD\u0027 || a.type === \u0027download\u0027);\nif (downloads.length \u003e= THRESHOLDS.BULK_DOWNLOAD.count) {\n  threatScore += THRESHOLDS.BULK_DOWNLOAD.score;\n  detectedPatterns.push({ pattern: \u0027BULK_DOWNLOAD\u0027, severity: \u0027CRITICAL\u0027, description: THRESHOLDS.BULK_DOWNLOAD.description, details: `${downloads.length} downloads in ${THRESHOLDS.BULK_DOWNLOAD.windowMinutes} minutes`, score: THRESHOLDS.BULK_DOWNLOAD.score });\n  recommendations.push(\u0027Review downloaded documents\u0027);\n}\n\n// 7. Sensitive Access\nconst sensitiveWindow = getRecentActivities(THRESHOLDS.SENSITIVE_ACCESS.windowMinutes);\nconst sensitiveAccess = sensitiveWindow.filter(a =\u003e (a.documentLevel || a.securityLevel || 0) \u003e= THRESHOLDS.SENSITIVE_ACCESS.level);\nif (sensitiveAccess.length \u003e= THRESHOLDS.SENSITIVE_ACCESS.count) {\n  threatScore += THRESHOLDS.SENSITIVE_ACCESS.score;\n  detectedPatterns.push({ pattern: \u0027SENSITIVE_ACCESS\u0027, severity: \u0027MEDIUM\u0027, description: THRESHOLDS.SENSITIVE_ACCESS.description, details: `${sensitiveAccess.length} Level ${THRESHOLDS.SENSITIVE_ACCESS.level}+ document accesses`, score: THRESHOLDS.SENSITIVE_ACCESS.score });\n}\n\nlet threatLevel = \u0027LOW\u0027;\nlet recommendation = \u0027ALLOW\u0027;\nlet reason = \u0027Normal activity pattern detected.\u0027;\n\nif (threatScore \u003e= 100) {\n  threatLevel = \u0027CRITICAL\u0027; recommendation = \u0027SUSPEND\u0027; reason = \u0027Critical threat level reached. Immediate account suspension recommended.\u0027;\n} else if (threatScore \u003e= 70) {\n  threatLevel = \u0027HIGH\u0027; recommendation = \u0027RESTRICT\u0027; reason = \u0027High-risk behavior patterns detected. Access restrictions recommended.\u0027;\n} else if (threatScore \u003e= 40) {\n  threatLevel = \u0027MEDIUM\u0027; recommendation = \u0027WARN\u0027; reason = \u0027Suspicious patterns detected. User should be warned and monitored.\u0027;\n} else if (threatScore \u003e= 20) {\n  threatLevel = \u0027LOW\u0027; recommendation = \u0027MONITOR\u0027; reason = \u0027Minor anomalies detected. Enhanced monitoring enabled.\u0027;\n}\n\nreturn {\n  json: {\n    success: true,\n    userId: userId,\n    userRole: userRole,\n    threatLevel: threatLevel,\n    threatScore: Math.min(threatScore, 100),\n    recommendation: recommendation,\n    reason: reason,\n    patternsDetected: detectedPatterns.length,\n    patterns: detectedPatterns,\n    recommendations: recommendations,\n    analysisStats: {\n      activitiesAnalyzed: activities.length,\n      timeframeMinutes: 60,\n      departmentsAccessed: departmentsAccessed.size,\n      failedAttempts: failedAttempts.length,\n    },\n    currentActionAllowed: recommendation !== \u0027SUSPEND\u0027 \u0026\u0026 recommendation !== \u0027RESTRICT\u0027,\n    analyzedAt: new Date().toISOString(),\n    agent: \u0027CMRLVault-Sentinel-v1.0\u0027,\n  }\n};"
+                                                           },
+                                            "id":  "a4-code",
+                                            "name":  "Behavior Analysis",
+                                            "type":  "n8n-nodes-base.code",
+                                            "typeVersion":  2,
+                                            "position":  [
+                                                             470,
+                                                             300
+                                                         ]
+                                        },
+                                        {
+                                            "parameters":  {
+                                                               "respondWith":  "allIncomingItems",
+                                                               "options":  {
+
+                                                                           }
+                                                           },
+                                            "id":  "a4-respond",
+                                            "name":  "Respond to Webhook",
+                                            "type":  "n8n-nodes-base.respondToWebhook",
+                                            "typeVersion":  1.1,
+                                            "position":  [
+                                                             690,
+                                                             300
+                                                         ]
+                                        }
+                                    ],
+                          "connections":  {
+                                              "Webhook":  {
+                                                              "main":  [
+                                                                           [
+                                                                               {
+                                                                                   "node":  "Behavior Analysis",
+                                                                                   "type":  "main",
+                                                                                   "index":  0
+                                                                               }
+                                                                           ]
+                                                                       ]
+                                                          },
+                                              "Behavior Analysis":  {
+                                                                        "main":  [
+                                                                                     [
+                                                                                         {
+                                                                                             "node":  "Respond to Webhook",
+                                                                                             "type":  "main",
+                                                                                             "index":  0
+                                                                                         }
+                                                                                     ]
+                                                                                 ]
+                                                                    }
+                                          },
+                          "authors":  "Arthur balaji R",
+                          "name":  null,
+                          "description":  null,
+                          "autosaved":  false,
+                          "workflowPublishHistory":  [
+                                                         {
+                                                             "createdAt":  "2026-02-01T14:13:03.136Z",
+                                                             "id":  20,
+                                                             "workflowId":  "p4aP6qnsdr1txzbU",
+                                                             "versionId":  "e7481129-b487-4c2c-aed7-46f7895dc6fd",
+                                                             "event":  "activated",
+                                                             "userId":  "e7ae9b6a-82b3-4499-98dd-9dfa5a9a4bf7"
+                                                         },
+                                                         {
+                                                             "createdAt":  "2026-02-01T14:13:09.108Z",
+                                                             "id":  22,
+                                                             "workflowId":  "p4aP6qnsdr1txzbU",
+                                                             "versionId":  "e7481129-b487-4c2c-aed7-46f7895dc6fd",
+                                                             "event":  "activated",
+                                                             "userId":  "e7ae9b6a-82b3-4499-98dd-9dfa5a9a4bf7"
+                                                         }
+                                                     ]
+                      }
+}

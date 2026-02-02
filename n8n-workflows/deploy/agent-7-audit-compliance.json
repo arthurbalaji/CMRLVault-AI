@@ -1,0 +1,50 @@
+{
+  "name": "CMRLVault - Agent 7 - Audit Compliance",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "agent-7-audit",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "a7-webhook",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [250, 300],
+      "webhookId": "agent-7-audit"
+    },
+    {
+      "parameters": {
+        "jsCode": "// CMRLVault AI - Audit & Compliance Agent\n// Logs all access decisions with metadata and provides actionable insights\n\nconst rawInput = $input.first().json;\nconst inputData = rawInput.body || rawInput;\n\nconst auditType = inputData.auditType || 'ACCESS_DECISION';\nconst userId = inputData.userId || 'unknown';\nconst userRole = inputData.userRole || 'STAFF';\nconst userEmail = inputData.userEmail || 'unknown@cmrl.gov.in';\nconst resourceId = inputData.resourceId || 'unknown';\nconst resourceType = inputData.resourceType || 'DOCUMENT';\nconst resourceName = inputData.resourceName || 'Unknown Resource';\nconst action = inputData.action || 'VIEW';\nconst decision = inputData.decision || 'DENIED';\nconst reason = inputData.reason || 'No reason provided';\nconst contextData = inputData.contextData || {};\nconst activityHistory = inputData.activityHistory || [];\n\n// Compliance frameworks\nconst COMPLIANCE_RULES = {\n  DATA_RETENTION: { minDays: 90, maxDays: 365, description: 'Audit logs must be retained for 90-365 days' },\n  ACCESS_LOGGING: { required: true, description: 'All access attempts must be logged' },\n  PII_ACCESS: { requireJustification: true, description: 'PII access requires documented justification' },\n  ELEVATED_ACCESS: { requireApproval: true, description: 'Access above clearance requires approval' },\n  FAILED_ATTEMPTS: { alertThreshold: 3, description: 'Alert after 3 failed access attempts' },\n  SENSITIVE_HOURS: { logEnhanced: true, hours: [0, 1, 2, 3, 4, 5, 22, 23], description: 'Enhanced logging during off-hours' }\n};\n\n// Generate audit record\nconst auditId = 'AUD-' + Date.now() + '-' + Math.random().toString(36).substring(2, 8).toUpperCase();\nconst timestamp = new Date().toISOString();\nconst currentHour = new Date().getHours();\n\n// Compliance checks\nconst complianceChecks = [];\nlet complianceScore = 100;\nlet violations = [];\n\n// Check 1: Access logging compliance\ncomplianceChecks.push({\n  rule: 'ACCESS_LOGGING',\n  status: 'COMPLIANT',\n  description: 'Access attempt properly logged',\n  points: 0\n});\n\n// Check 2: PII access justification\nif (resourceType === 'PII_DOCUMENT' || contextData.containsPII) {\n  if (!reason || reason === 'No reason provided') {\n    complianceChecks.push({\n      rule: 'PII_ACCESS',\n      status: 'NON_COMPLIANT',\n      description: 'PII access without documented justification',\n      points: -20\n    });\n    complianceScore -= 20;\n    violations.push({ type: 'PII_NO_JUSTIFICATION', severity: 'HIGH' });\n  } else {\n    complianceChecks.push({\n      rule: 'PII_ACCESS',\n      status: 'COMPLIANT',\n      description: 'PII access properly justified',\n      points: 0\n    });\n  }\n}\n\n// Check 3: Elevated access approval\nif (contextData.wasElevated || contextData.temporaryElevation > 0) {\n  if (!contextData.approvalId) {\n    complianceChecks.push({\n      rule: 'ELEVATED_ACCESS',\n      status: 'WARNING',\n      description: 'Elevated access without explicit approval record',\n      points: -10\n    });\n    complianceScore -= 10;\n  } else {\n    complianceChecks.push({\n      rule: 'ELEVATED_ACCESS',\n      status: 'COMPLIANT',\n      description: 'Elevated access properly approved',\n      points: 0\n    });\n  }\n}\n\n// Check 4: Failed attempts threshold\nconst recentFailures = activityHistory.filter(a => a.decision === 'DENIED' || a.success === false).length;\nif (recentFailures >= COMPLIANCE_RULES.FAILED_ATTEMPTS.alertThreshold) {\n  complianceChecks.push({\n    rule: 'FAILED_ATTEMPTS',\n    status: 'ALERT',\n    description: `${recentFailures} failed attempts detected - security alert triggered`,\n    points: -15\n  });\n  complianceScore -= 15;\n  violations.push({ type: 'EXCESSIVE_FAILURES', severity: 'MEDIUM', count: recentFailures });\n}\n\n// Check 5: Sensitive hours logging\nif (COMPLIANCE_RULES.SENSITIVE_HOURS.hours.includes(currentHour)) {\n  complianceChecks.push({\n    rule: 'SENSITIVE_HOURS',\n    status: 'ENHANCED_LOGGING',\n    description: 'Off-hours access - enhanced audit trail active',\n    points: 0\n  });\n}\n\n// Pattern analysis for actionable insights\nconst insights = [];\n\n// Insight 1: Access pattern analysis\nconst accessCount = activityHistory.filter(a => a.userId === userId).length;\nif (accessCount > 50) {\n  insights.push({\n    type: 'HIGH_ACTIVITY',\n    priority: 'MEDIUM',\n    title: 'High Activity User',\n    description: `User has ${accessCount} access events in analysis window`,\n    recommendation: 'Review access patterns for potential automation or batch processing needs',\n    actionable: true\n  });\n}\n\n// Insight 2: Cross-department access\nconst departments = [...new Set(activityHistory.map(a => a.department).filter(Boolean))];\nif (departments.length >= 4) {\n  insights.push({\n    type: 'CROSS_DEPARTMENT',\n    priority: 'HIGH',\n    title: 'Cross-Department Access Pattern',\n    description: `User accessed resources from ${departments.length} different departments`,\n    recommendation: 'Verify business need for multi-department access or consider role adjustment',\n    actionable: true,\n    departments: departments\n  });\n}\n\n// Insight 3: Clearance utilization\nconst maxClearanceUsed = Math.max(...activityHistory.map(a => a.resourceClearance || 1));\nif (maxClearanceUsed < contextData.userClearance - 1) {\n  insights.push({\n    type: 'UNDERUTILIZED_CLEARANCE',\n    priority: 'LOW',\n    title: 'Potential Over-Permissioned User',\n    description: `User clearance ${contextData.userClearance} but max accessed resource level is ${maxClearanceUsed}`,\n    recommendation: 'Consider clearance level review during next access audit',\n    actionable: true\n  });\n}\n\n// Insight 4: Denied access patterns\nconst deniedResources = activityHistory.filter(a => a.decision === 'DENIED').map(a => a.resourceId);\nconst uniqueDenied = [...new Set(deniedResources)];\nif (uniqueDenied.length >= 3) {\n  insights.push({\n    type: 'REPEATED_DENIALS',\n    priority: 'MEDIUM',\n    title: 'Repeated Access Denials',\n    description: `User has been denied access to ${uniqueDenied.length} different resources`,\n    recommendation: 'Review if user needs additional permissions or training on access policies',\n    actionable: true,\n    resources: uniqueDenied.slice(0, 5)\n  });\n}\n\n// Generate compliance report summary\nconst complianceStatus = complianceScore >= 90 ? 'COMPLIANT' : complianceScore >= 70 ? 'NEEDS_ATTENTION' : 'NON_COMPLIANT';\n\nreturn {\n  json: {\n    success: true,\n    auditId: auditId,\n    auditType: auditType,\n    timestamp: timestamp,\n    \n    // Event Details\n    event: {\n      userId: userId,\n      userRole: userRole,\n      userEmail: userEmail,\n      resourceId: resourceId,\n      resourceType: resourceType,\n      resourceName: resourceName,\n      action: action,\n      decision: decision,\n      reason: reason\n    },\n    \n    // Context\n    context: {\n      ipAddress: contextData.ipAddress || 'unknown',\n      userAgent: contextData.userAgent || 'unknown',\n      location: contextData.location || 'unknown',\n      sessionId: contextData.sessionId || 'unknown'\n    },\n    \n    // Compliance\n    compliance: {\n      status: complianceStatus,\n      score: complianceScore,\n      checks: complianceChecks,\n      violations: violations\n    },\n    \n    // Actionable Insights\n    insights: insights,\n    insightCount: insights.length,\n    actionableCount: insights.filter(i => i.actionable).length,\n    \n    // Retention\n    retention: {\n      minRetentionDate: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString(),\n      maxRetentionDate: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString()\n    },\n    \n    // Metadata\n    agent: 'CMRLVault-AuditCompliance-v1.0',\n    evaluatedAt: timestamp\n  }\n};"
+      },
+      "id": "a7-code",
+      "name": "Audit Compliance Logic",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [470, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "allIncomingItems",
+        "options": {}
+      },
+      "id": "a7-respond",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [690, 300]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [[{ "node": "Audit Compliance Logic", "type": "main", "index": 0 }]]
+    },
+    "Audit Compliance Logic": {
+      "main": [[{ "node": "Respond to Webhook", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "active": true
+}

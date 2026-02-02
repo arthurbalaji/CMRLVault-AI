@@ -1,0 +1,82 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:15-alpine
+    container_name: cmrlvault-db
+    environment:
+      POSTGRES_USER: ${DB_USER:-cmrlvault}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-cmrlvault_secret}
+      POSTGRES_DB: ${DB_NAME:-cmrlvault}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./backend/init.sql:/docker-entrypoint-initdb.d/init.sql
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-cmrlvault}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: always
+    networks:
+      - cmrlvault-network
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: cmrlvault-backend
+    environment:
+      DATABASE_URL: postgresql://${DB_USER:-cmrlvault}:${DB_PASSWORD:-cmrlvault_secret}@db:5432/${DB_NAME:-cmrlvault}
+      JWT_SECRET: ${JWT_SECRET:-your-super-secret-jwt-key-change-in-production}
+      JWT_ALGORITHM: HS256
+      JWT_EXPIRATION_HOURS: 24
+      
+      # n8n Agent URLs (8 AI Agents)
+      N8N_BASE_URL: ${N8N_BASE_URL:-https://cmrlvaultai.proudlypresents.in/webhook}
+      SANITIZER_AGENT_URL: ${N8N_BASE_URL:-https://cmrlvaultai.proudlypresents.in/webhook}/agent-1-sanitizer
+      CLASSIFIER_AGENT_URL: ${N8N_BASE_URL:-https://cmrlvaultai.proudlypresents.in/webhook}/agent-2-classifier
+      EMERGENCY_AGENT_URL: ${N8N_BASE_URL:-https://cmrlvaultai.proudlypresents.in/webhook}/agent-3-emergency
+      SENTINEL_AGENT_URL: ${N8N_BASE_URL:-https://cmrlvaultai.proudlypresents.in/webhook}/agent-4-sentinel
+      REDACTOR_AGENT_URL: ${N8N_BASE_URL:-https://cmrlvaultai.proudlypresents.in/webhook}/agent-5-redactor
+      ADAPTIVE_PERMISSION_AGENT_URL: ${N8N_BASE_URL:-https://cmrlvaultai.proudlypresents.in/webhook}/agent-6-adaptive-permission
+      AUDIT_AGENT_URL: ${N8N_BASE_URL:-https://cmrlvaultai.proudlypresents.in/webhook}/agent-7-audit
+      LEARNING_OPTIMIZER_AGENT_URL: ${N8N_BASE_URL:-https://cmrlvaultai.proudlypresents.in/webhook}/agent-8-learning-optimizer
+      
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://localhost:5173,https://cmrlvault.proudlypresents.in}
+    volumes:
+      - ./backend/uploads:/app/uploads
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - cmrlvault-network
+    restart: always
+    command: uvicorn main:app --host 0.0.0.0 --port 8000
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:8000}
+    container_name: cmrlvault-frontend
+    environment:
+      VITE_API_URL: ${VITE_API_URL:-http://localhost:8000}
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+    restart: always
+    networks:
+      - cmrlvault-network
+
+volumes:
+  postgres_data:
+
+networks:
+  cmrlvault-network:
+    driver: bridge
