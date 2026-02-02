@@ -2,15 +2,15 @@ FROM node:20-alpine as build
 
 WORKDIR /app
 
-# Fix permissions for node user
-RUN chown -R node:node /app
-
-COPY --chown=node:node package.json package-lock.json* ./
+COPY package.json package-lock.json* ./
 
 # Install dependencies
 RUN npm install
 
-COPY --chown=node:node . .
+# Fix permissions on node_modules binaries
+RUN chmod -R +x node_modules/.bin/
+
+COPY . .
 
 # Build the app
 RUN npm run build
