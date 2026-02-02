@@ -2,10 +2,17 @@ FROM node:20-alpine as build
 
 WORKDIR /app
 
-COPY package.json package-lock.json* ./
+# Fix permissions for node user
+RUN chown -R node:node /app
+
+COPY --chown=node:node package.json package-lock.json* ./
+
+# Install dependencies
 RUN npm install
 
-COPY . .
+COPY --chown=node:node . .
+
+# Build the app
 RUN npm run build
 
 FROM nginx:alpine
