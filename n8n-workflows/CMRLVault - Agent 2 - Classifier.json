@@ -48,7 +48,7 @@
                                                                  "parameters":  [
                                                                                     {
                                                                                         "name":  "key",
-                                                                                        "value":  "AIzaSyAkYsFIGFDziuC6xTdnqjgKQI1arNh_I-k"
+                                                                                        "value":  "={{$env.GEMINI_API_KEY}}"
                                                                                     }
                                                                                 ]
                                                              },
@@ -251,7 +251,7 @@
                                                                                        "parameters":  [
                                                                                                           {
                                                                                                               "name":  "key",
-                                                                                                              "value":  "AIzaSyAkYsFIGFDziuC6xTdnqjgKQI1arNh_I-k"
+                                                                                                              "value":  "={{$env.GEMINI_API_KEY}}"
                                                                                                           }
                                                                                                       ]
                                                                                    },
